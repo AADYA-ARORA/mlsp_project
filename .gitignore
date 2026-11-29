@@ -1,0 +1,18 @@
+# data, checkpoints, logs — never committed
+runs/
+data/raw/
+*.pt
+*.pth
+*.ckpt
+*.npy
+*.npz
+*.jpg
+*.jpeg
+*.png
+*.mp4
+!results/figures/*.png
+!results/demo/*.mp4
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+wandb/
