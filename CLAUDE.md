@@ -1,53 +1,55 @@
 # Rules for the agent working in this repo
 
-You are running unattended on a shared lab GPU server. The session can die at any moment (SSH drop, context limit, crash). Work so that **a fresh session can pick up exactly where you stopped, using only the files in this repo.**
+You are running unattended on a shared lab GPU server, restarted automatically by `scripts/agent_loop.sh` whenever you exit or crash. Every session starts with no memory. **Work so that a fresh session can continue exactly where you stopped, using only the files in this repo.**
 
-## 0. Start of every session (do this first, every time)
-1. `git pull`, then read `README.md` (STATUS table) and the last 40 lines of `PROGRESS.md`.
-2. Check what is still running: `tmux ls`, `nvidia-smi`, `ls runs/*/DONE runs/*/RUNNING 2>/dev/null`.
-3. **Do not relaunch a job whose `RUNNING` file is recent and whose process is alive.** If its process is dead, it crashed: resume it from its last checkpoint.
-4. Continue with the first task in STATUS that is not `DONE`/`SKIPPED`, in tier order (Tier 1 before 2 before 3).
+## 0. Start of every session (always, first)
+1. `git pull --rebase`, then read `README.md` (STATUS + NEEDS AADYA) and the last 60 lines of `PROGRESS.md`.
+2. Check the time: `TZ=America/New_York date`. After **Thu 12/3 23:59 ET**, do only Phase 4 work (figures, demo video, SLIDES_KIT, README cleanup).
+3. Check what is running: `tmux ls`, `nvidia-smi`, `ls runs/*/RUNNING runs/*/DONE 2>/dev/null`.
+4. **Never relaunch a job whose tmux session is alive.** If a run has `RUNNING` but no live tmux session, it crashed: resume it from `last.pt`.
+5. Continue with the first unfinished task in STATUS, in phase order. If you're blocked on one, move to the next that can start.
 
-## 1. Never block the session on long jobs
-- Anything longer than ~2 minutes runs **detached**, never in the foreground:
-  `tmux new-session -d -s <run_name> "bash scripts/train.sh <config> 2>&1 | tee runs/<run_name>/log.txt"`
-- Then poll with short commands (`tail -n 20 runs/<run_name>/log.txt`, `nvidia-smi`), sleeping no more than 5 minutes between checks. While jobs run, do other useful work (eval code, baselines, README).
+## 1. Long jobs never run in the foreground
+- Anything longer than ~2 minutes runs detached:
+  `tmux new-session -d -s <run_name> "bash scripts/train.sh <config> 2>&1 | tee -a runs/<run_name>/log.txt"`
+- Then poll with short commands (`tail -n 20 ...`, `nvidia-smi`), sleeping at most 5 minutes between checks. While jobs run, do other useful work.
+- Never run a command that can hang waiting for input. Use `-y` flags and `timeout` for downloads.
 
-## 2. Every job must be resumable and idempotent
-- Training saves `runs/<name>/last.pt` (model + optimizer + scheduler + step + RNG) **every 500 iterations** and at the end, written atomically (save to `.tmp`, then `os.replace`).
-- On start, a training script loads `last.pt` if it exists and continues from that step.
-- A finished job writes `runs/<name>/DONE` plus `results/<name>.json`. Launchers **skip** any run that has `DONE`.
-- Eval scripts likewise skip outputs that already exist, and write CSV rows to `results/`.
+## 2. Every job is resumable and idempotent
+- Training saves `runs/<name>/last.pt` (model, optimizer, scheduler, step, RNG states) every 500 iterations and at the end, atomically (write `.tmp`, then `os.replace`). On start it loads `last.pt` if present.
+- The launcher writes `runs/<name>/RUNNING` at start; a finished job deletes it and writes `runs/<name>/DONE` + `results/<name>.json`. Launchers **skip** runs that have `DONE`.
+- Eval scripts skip outputs that already exist and append rows to `results/*.csv` keyed by (method, seed, split), so re-running never duplicates rows.
 
 ## 3. Don't crash the GPUs (shared server)
-- Before launching, check `nvidia-smi`. Use only GPUs with < 2 GB used, and set `CUDA_VISIBLE_DEVICES` explicitly. Never touch other users' processes.
-- **Smoke test first:** every new script/config runs for 50 iterations (or 10 images) before the full run.
-- On a CUDA OOM: halve the batch size (and keep the effective batch the same with gradient accumulation), log it in PROGRESS.md, retry.
-- Check `df -h` before writing large outputs. Keep at most `last.pt` + `best.pt` per run.
-- Use a `num_workers` ≤ 8 and set `pin_memory=True`; no unbounded caches in RAM.
+- Before launching, check `nvidia-smi`. Use only GPUs with < 2 GB used and no other users' processes; always set `CUDA_VISIBLE_DEVICES`. Never kill or touch other users' processes.
+- **Smoke test** every new script/config first (50 iterations, or 10 images).
+- CUDA OOM: halve the batch, keep the effective batch with gradient accumulation, log it, retry.
+- Check `df -h` before large outputs. Keep only `last.pt` + `best.pt` per run. Output images for eval go under `runs/` (not git) and are deleted once their metrics are saved, except those used for figures.
+- `num_workers` ≤ 8. No unbounded RAM caches.
 
 ## 4. Fail fast, don't loop
-- If the same job fails **twice** for the same reason, mark it `FAILED (reason)` in STATUS, write what you tried in PROGRESS.md, and move on to the next task. Don't spend more than ~45 minutes stuck on one problem.
-- If a required file/path/weight is missing and can't be downloaded, mark the task `SKIPPED (missing X)` and continue.
+- If the same thing fails **twice for the same reason**, mark the task `FAILED (reason)`, write what you tried in PROGRESS.md, and move on. Don't spend more than ~45 minutes stuck on one problem.
+- Missing data/weights that you can't download: mark `SKIPPED (missing X)`, add a line under **NEEDS AADYA** in the README, and continue. **Never wait for a human.**
 
-## 5. Git: commit small and often
-- Commit and push **after every finished task, every new script, and at least every 45 minutes** of work: `git add -A && git commit -m "<what>" && git push`.
-- **Never commit** data, images, checkpoints, or large files. `.gitignore` must cover `runs/`, `data/raw/`, `*.pt`, `*.pth`, `*.ckpt`, `*.jpg`, `*.png` (except `results/figures/`), `*.mp4` (except `results/demo/`). Check `git status` before each commit; any file > 20 MB must not be added.
-- Never `git push --force`, never rewrite history, never `git reset --hard` over uncommitted work.
+## 5. Git
+- Commits must look like Aadya's own work. **Never add `Co-Authored-By`, "Generated with Claude Code", session links, or any AI attribution** to commit messages, code comments, the README or results. Don't change `git config` (user.name / user.email are already set).
+- Commit and push after every finished task, every new script, and at least every 45 minutes: `git add -A && git commit -m "<short, plain description>" && git push`. If a push is rejected, `git pull --rebase` and push again.
+- **Never commit** data, images, checkpoints, logs or large files (see `.gitignore`). Run `git status` before committing; nothing over 20 MB, except the final demo video under `results/demo/` (≤ 50 MB).
+- Never `git push --force`, never rewrite history, never `git reset --hard`.
 
 ## 6. Keep the README and PROGRESS log true
-- After each task changes state, update its row in the README STATUS table and the "Last updated" timestamp.
-- Append to `PROGRESS.md` (never rewrite it): `## YYYY-MM-DD HH:MM ET — <task id>`, then what you did, the result numbers, problems, and the exact command used.
-- Regenerate the README RESULTS tables from `results/*.csv` with a script (`scripts/make_tables.py`). **Never type numbers by hand.**
-- Fill in "How to run" with exact commands as they become final.
+- When a task changes state, update its STATUS row and the "Last updated" timestamp (ET).
+- Append to `PROGRESS.md` (never rewrite it): `## YYYY-MM-DD HH:MM ET — <task id>`, then what you did, the key numbers, problems, and the exact command.
+- Generate the README RESULTS tables with `scripts/make_tables.py` from `results/*.csv`. **Never type numbers by hand.**
+- Keep "How to run" current with the exact commands.
 
 ## 7. Scientific honesty
-- The data split, test set and shadow-rendering seeds are fixed. Never tune anything on the test set; tune on val only.
-- All methods get the same mask. Learned variants get the same iterations and similar parameter counts (print and log the counts).
+- The split, test set, CULane lists and rendering seeds are fixed. Tune only on val. Never look at test numbers to choose a hyperparameter.
+- All methods get the same mask. A1/A2/A3 get the same tuning budget and iterations, and similar parameter counts (log them).
 - Report every result, including ones where our model loses. Don't change metric definitions after seeing results.
-- Report learned models as mean ± std over 3 seeds.
+- If a sanity check fails, say so in PROGRESS.md and NEEDS AADYA; don't hide it.
 
-## 8. Things you must not do
-- No `rm -rf` outside `runs/` and `/tmp`. Never delete datasets, the split files, or another run's checkpoints.
-- No `sudo`, no system package installs, no changes outside this repo except a conda/venv environment.
-- Don't start new experiments after the results freeze (Thu 12/3, 23:59 ET). After that: figures, the demo video, README cleanup.
+## 8. Never do
+- `rm -rf` outside `runs/` and `/tmp`; deleting datasets, split files or other runs' checkpoints.
+- `sudo`, system package installs, or changes outside this repo except the project's conda/venv environment.
+- New experiments after the results freeze.
