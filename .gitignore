@@ -1,6 +1,9 @@
 # data, checkpoints, logs — never committed
 runs/
+runs
+weights
 data/raw/
+data/raw
 *.pt
 *.pth
 *.ckpt

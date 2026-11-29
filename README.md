@@ -16,7 +16,7 @@ Team: Aadya Arora, Susim Roy, Suchir Kohli, Guoshan Wang
 
 ## STATUS (the agent keeps this section up to date)
 
-Last updated: 2026-11-29 18:55 ET
+Last updated: 2026-11-29 19:00 ET
 
 | ID | Task | Phase | Tier | Status | Output |
 |----|------|-------|------|--------|--------|
@@ -46,7 +46,7 @@ When every row is `DONE`/`FAILED`/`SKIPPED`, the agent writes the line `ALL_TASK
 ### NEEDS AADYA (the agent lists things only a human can fix; it never waits on them)
 1. **Fill in the Setup block.** Every path is still `<path>`. Nothing was found under `/data/aarora24` or `/mnt/store/aarora24` for BDD100K, CULane, YOLOP / UFLDv2 / ShadowFormer weights, or our existing code. EXISTING_CODE matters most: the dataset builder holds the fixed split and the shadow-rendering seeds, which must not be re-created.
 2. **git push fails on the server:** `fatal: could not read Username for 'https://github.com'`. There is no credential for the HTTPS remote. Set up a token or SSH key (or `gh auth login`). Commits are being made locally and will push once this works.
-3. **`/data` is 100% full** (1.5 GB free on 7.1 TB). Checkpoints, rendered images and dataset copies can't go there. Suggest pointing `runs/` and the data at `/mnt/store/aarora24/...` (37 TB free), or freeing space.
+3. ~~`/data` is 100% full~~ **Resolved 11/29:** `runs/`, `data/raw/` and `weights/` are symlinks to `/mnt/store/aarora24/mlsp_shadow/` (37 TB free). Put datasets and weights there, e.g. `/mnt/store/aarora24/mlsp_shadow/data_raw/bdd100k`.
 4. **CONDA_ENV:** none set. For now the metric tests run in `hdt2v_feat` (torch 2.4.1, cv2, skimage, scipy; no pytest or pandas). A dedicated env can't be created while `/data` (where miniconda lives) is full.
 5. Only GPUs 6 and 9 had < 2 GB used at 18:35 ET.
 
@@ -114,6 +114,7 @@ SHADOWFORMER_WEIGHTS=<path or "download">
 EXISTING_CODE=<path>                # our dataset builder, model, Step-2 analysis
 CONDA_ENV=<name>                    # environment to use (or "create")
 ```
+Storage: all large outputs live on `/mnt/store/aarora24/mlsp_shadow/` (`/data` is full). In the repo, `runs/`, `data/raw/` and `weights/` are symlinks to `runs/`, `data_raw/` and `weights/` there.
 
 ---
 

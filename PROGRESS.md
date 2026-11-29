@@ -21,3 +21,6 @@ Wrote the data-independent part of the eval harness:
 Choices made (closest to the spec, fixed before any results): the soft mask is binarised at M >= 0.5 for in/out regions and box shadow fractions. RMSE is on the 0–255 RGB scale. If the progress report's 19.3 dB used a different threshold, change MASK_THRESHOLD in S2 *before* computing method numbers.
 Remaining in S1: YOLOP and UFLDv2 inference wrappers (need weights + data).
 Command: `/data/aarora24/miniconda3/envs/hdt2v_feat/bin/python -m unittest discover -s tests -v`
+
+## 2026-11-29 19:00 ET — storage
+Aadya approved using /mnt/store. Created /mnt/store/aarora24/mlsp_shadow/{runs,data_raw,weights} and symlinked runs/, data/raw/ and weights/ into the repo. Added the bare symlink names to .gitignore, since `runs/` only matches directories, not symlinks. Write test passed. 37 TB free.
