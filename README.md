@@ -45,7 +45,7 @@ When every row is `DONE`/`FAILED`/`SKIPPED`, the agent writes the line `ALL_TASK
 
 ### NEEDS AADYA (the agent lists things only a human can fix; it never waits on them)
 1. **EXISTING_CODE path is still missing.** The 11/29 prompt said "Our existing code is at <PATH>", with the placeholder unfilled. Nothing turned up in /data/aarora24 or /mnt/store/aarora24. This blocks S0 (split counts, param count) and S5 (training needs our dataset builder, split files, rendering seeds and model). I won't re-create the split or rendering seeds. Please copy the code into `/mnt/store/aarora24/mlsp_shadow/existing_code/` or write its path in the Setup block. Datasets and weights are no longer blocking: they've been downloaded (see PROGRESS).
-2. **git push fails on the server:** `fatal: could not read Username for 'https://github.com'`. There is no credential for the HTTPS remote. Set up a token or SSH key (or `gh auth login`). Commits are being made locally and will push once this works.
+2. ~~git push fails~~ **Resolved 11/29 21:25 ET:** push works now; all commits are on GitHub.
 3. ~~`/data` is 100% full~~ **Resolved 11/29:** `runs/`, `data/raw/` and `weights/` are symlinks to `/mnt/store/aarora24/mlsp_shadow/` (37 TB free). Put datasets and weights there, e.g. `/mnt/store/aarora24/mlsp_shadow/data_raw/bdd100k`.
 4. ~~CONDA_ENV~~ **Resolved:** project venv at `/mnt/store/aarora24/mlsp_shadow/venv`.
 5. **GPUs:** at 19:50 ET no GPU had < 2 GB used (all 10 are taken by other users). CPU fallbacks are in use for evaluation. Training will wait for a free GPU.

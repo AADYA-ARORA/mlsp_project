@@ -77,3 +77,6 @@ All 3 test archives extracted cleanly. Every one of the 34,680 images in list/te
 
 ## 2026-11-29 21:24 ET — S2 YOLOP reference
 YOLOP End-to-end on the original 1,764 clear+daytime BDD100K val images (CPU): drivable mIoU **91.55** (paper 91.5), vehicle mAP@0.5 **76.84** (paper 76.5), recall at conf 0.25 = 73.4 (not comparable to the paper's 89.2, which is at conf 0.001). PASS. Remaining S2 item: B0 inside-shadow PSNR vs 19.3 dB on our test set needs the rendered test shadows from EXISTING_CODE.
+
+## 2026-11-29 21:24 ET — git
+`git push` works now (credentials were added). Pushed the 20 local commits (97e8e82..a8bfd6e).
