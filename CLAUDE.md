@@ -29,7 +29,7 @@ You are running unattended on a shared lab GPU server, restarted automatically b
 
 ## 4. Fail fast, don't loop
 - If the same thing fails **twice for the same reason**, mark the task `FAILED (reason)`, write what you tried in PROGRESS.md, and move on. Don't spend more than ~45 minutes stuck on one problem.
-- Missing data/weights that you can't download: mark `SKIPPED (missing X)`, add a line under **NEEDS AADYA** in the README, and continue. **Never wait for a human.**
+- Missing data/weights: first try to get them yourself as described in DOWNLOADS.md. Ones you still can't get: mark `SKIPPED (missing X)`, add a line under **NEEDS AADYA** in the README, and continue. **Never wait for a human.**
 
 ## 5. Git
 - Commits must look like Aadya's own work. **Never add `Co-Authored-By`, "Generated with Claude Code", session links, or any AI attribution** to commit messages, code comments, the README or results. Don't change `git config` (user.name / user.email are already set).
