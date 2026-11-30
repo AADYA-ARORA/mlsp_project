@@ -45,3 +45,9 @@ Sources and checks (download logs in runs/_dl/):
 
 ## 2026-11-29 19:50 ET — correction
 The previous entry's header time (20:10) is wrong. It was written at about 19:48 ET. BDD: I briefly started a second source (HF Xing1210/bdd100k, single 5.7 GB images zip) because I misjudged the label download as stalled. It wasn't (about 350 files/min), so I stopped that job and deleted its partial file. All BDD files come from the dronefreak mirrors only.
+
+## 2026-11-29 20:05 ET — S3 (code only)
+baselines/classical.py: B0 identity; B1 relighting (linear RGB, per-channel gain = mean of a 3–15 px ring outside the M>=0.5 region / mean inside, applied as I·(1+M(g−1))); B2 FDA-style (shadow bbox crop, a same-size reference patch at the shift with least shadow overlap, swap the centred low-frequency amplitude band of half-size beta·min(h,w), keep the phase, blend with the soft mask; falls back to B1 if no reference box fits). beta to be tuned on val from {0.01, 0.02, 0.05, 0.1, 0.2}.
+Toy tests (tests/test_baselines.py): B1 recovers a uniform multiplicative shadow by > 15 dB inside; B2 by > 5 dB; both leave outside pixels unchanged. 20/20 tests pass.
+Can't run on real data until the split files / rendered shadows from EXISTING_CODE exist.
+data/verify_bdd.py: read-only acceptance check for the BDD mirror (counts, names, clear+daytime == 1,764, images open).
