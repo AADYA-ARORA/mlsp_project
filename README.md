@@ -16,12 +16,12 @@ Team: Aadya Arora, Susim Roy, Suchir Kohli, Guoshan Wang
 
 ## STATUS (the agent keeps this section up to date)
 
-Last updated: 2026-11-29 19:00 ET
+Last updated: 2026-11-29 19:55 ET
 
 | ID | Task | Phase | Tier | Status | Output |
 |----|------|-------|------|--------|--------|
-| S0 | Environment, data paths, existing code moved into repo, split + param-count checks | 0 | 1 | SKIPPED (missing Setup paths: data, weights, EXISTING_CODE; git push has no credentials; /data disk full) | see NEEDS AADYA |
-| S1 | Evaluation harness (image metrics, YOLOP, UFLDv2/CULane) with unit tests | 0 | 1 | RUNNING (metric functions + 15 unit tests done; YOLOP/UFLDv2 wrappers wait on weights) | `eval/`, `tests/test_metrics.py` |
+| S0 | Environment, data paths, existing code moved into repo, split + param-count checks | 0 | 1 | RUNNING (data + weights downloaded/verifying; BLOCKED on EXISTING_CODE path) | Setup block, PROGRESS 11/29 |
+| S1 | Evaluation harness (image metrics, YOLOP, UFLDv2/CULane) with unit tests | 0 | 1 | RUNNING (metrics, 15 tests, YOLOP + UFLDv2 wrappers, CULane runner done; BDD/YOLOP runner waits on the split files) | `eval/`, `tests/` |
 | S2 | Reference numbers + sanity checks (YOLOP on original, UFLDv2 on raw CULane, B0) | 0 | 1 | TODO | |
 | S3 | Baselines B0, B1, B2 (B2 band size tuned on val) | 1 | 1 | TODO | |
 | S4 | Baseline B3: pretrained ShadowFormer | 1 | 1 | TODO | |
@@ -44,11 +44,11 @@ Status values: `TODO`, `RUNNING`, `DONE`, `FAILED (reason)`, `SKIPPED (reason)`.
 When every row is `DONE`/`FAILED`/`SKIPPED`, the agent writes the line `ALL_TASKS_DONE` here.
 
 ### NEEDS AADYA (the agent lists things only a human can fix; it never waits on them)
-1. **Fill in the Setup block.** Every path is still `<path>`. Nothing was found under `/data/aarora24` or `/mnt/store/aarora24` for BDD100K, CULane, YOLOP / UFLDv2 / ShadowFormer weights, or our existing code. EXISTING_CODE matters most: the dataset builder holds the fixed split and the shadow-rendering seeds, which must not be re-created.
+1. **EXISTING_CODE path is still missing.** The 11/29 prompt said "Our existing code is at <PATH>", with the placeholder unfilled. Nothing turned up in /data/aarora24 or /mnt/store/aarora24. This blocks S0 (split counts, param count) and S5 (training needs our dataset builder, split files, rendering seeds and model). I won't re-create the split or rendering seeds. Please copy the code into `/mnt/store/aarora24/mlsp_shadow/existing_code/` or write its path in the Setup block. Datasets and weights are no longer blocking: they've been downloaded (see PROGRESS).
 2. **git push fails on the server:** `fatal: could not read Username for 'https://github.com'`. There is no credential for the HTTPS remote. Set up a token or SSH key (or `gh auth login`). Commits are being made locally and will push once this works.
 3. ~~`/data` is 100% full~~ **Resolved 11/29:** `runs/`, `data/raw/` and `weights/` are symlinks to `/mnt/store/aarora24/mlsp_shadow/` (37 TB free). Put datasets and weights there, e.g. `/mnt/store/aarora24/mlsp_shadow/data_raw/bdd100k`.
-4. **CONDA_ENV:** none set. For now the metric tests run in `hdt2v_feat` (torch 2.4.1, cv2, skimage, scipy; no pytest or pandas). A dedicated env can't be created while `/data` (where miniconda lives) is full.
-5. Only GPUs 6 and 9 had < 2 GB used at 18:35 ET.
+4. ~~CONDA_ENV~~ **Resolved:** project venv at `/mnt/store/aarora24/mlsp_shadow/venv`.
+5. **GPUs:** at 19:50 ET no GPU had < 2 GB used (all 10 are taken by other users). CPU fallbacks are in use for evaluation. Training will wait for a free GPU.
 
 ---
 
@@ -106,13 +106,13 @@ PROGRESS.md       append-only log of what was done, when, and what happened
 ## Setup (fill in before starting; the agent checks these in S0)
 
 ```
-BDD100K_ROOT=<path>                 # 10k val images + labels (drivable + det)
-CULANE_ROOT=<path>                  # list/test_split/test5_shadow.txt, test0_normal.txt
-YOLOP_WEIGHTS=<path or "download">  # hustvl/YOLOP End-to-end weights
-UFLDV2_WEIGHTS=<path or "download"> # cfzd/Ultra-Fast-Lane-Detection-v2, CULane model
-SHADOWFORMER_WEIGHTS=<path or "download">
-EXISTING_CODE=<path>                # our dataset builder, model, Step-2 analysis
-CONDA_ENV=<name>                    # environment to use (or "create")
+BDD100K_ROOT=data/raw/bdd100k/dronefreak_BDD100K   # HF mirror (see PROGRESS 11/29); drivable masks in data/raw/bdd100k/dronefreak_drivable
+CULANE_ROOT=data/raw/culane         # official test archives; shadow split is list/test_split/test3_shadow.txt (not test5)
+YOLOP_WEIGHTS=weights/YOLOP/weights/End-to-end.pth
+UFLDV2_WEIGHTS=weights/culane_res34.pth             # CULane ResNet-34
+SHADOWFORMER_WEIGHTS=weights/shadowformer_istdplus.pth   # ISTD+
+EXISTING_CODE=<path>                # STILL MISSING: our dataset builder, model, Step-2 analysis
+CONDA_ENV=/mnt/store/aarora24/mlsp_shadow/venv     # venv on top of conda env hdt2v_feat (torch 2.4.1+cu121)
 ```
 Storage: all large outputs live on `/mnt/store/aarora24/mlsp_shadow/` (`/data` is full). In the repo, `runs/`, `data/raw/` and `weights/` are symlinks to `runs/`, `data_raw/` and `weights/` there.
 
@@ -177,7 +177,15 @@ _pending_
 ## How to run
 _The agent fills this in with the exact commands that reproduce every table._
 
+Environment: `PY=/mnt/store/aarora24/mlsp_shadow/venv/bin/python`
+
 Metric unit tests:
 ```
-/data/aarora24/miniconda3/envs/hdt2v_feat/bin/python -m unittest discover -s tests -v
+$PY -m pytest -q tests
+```
+
+UFLDv2 lane F1 on raw CULane (S2 reference; writes results/culane_f1.csv):
+```
+CUDA_VISIBLE_DEVICES=<free gpu> $PY -m eval.run_culane --list data/raw/culane/list/test_split/test3_shadow.txt --split shadow_full --method raw
+CUDA_VISIBLE_DEVICES=<free gpu> $PY -m eval.run_culane --list data/raw/culane/list/test_split/test0_normal.txt --split normal_full --method raw
 ```
