@@ -56,3 +56,9 @@ data/verify_bdd.py: read-only acceptance check for the BDD mirror (counts, names
 baselines/shadowformer.py: B3 = ShadowFormer ISTD+ release weights (weights/shadowformer_istdplus.pth). The release checkpoint loads strictly only with test.py's defaults: embed_dim 32, win_size 10, linear/leff (11.37M params). Inference as in test.py: RGB [0,1] + binary mask (M>=0.5), reflect pad to a multiple of 80, native resolution (640x360 -> 640x400 padded, then cropped; ISTD+ is 640x480, so no resizing), clamp.
 Added timm 0.9.16, einops, kornia, natsort, h5py to the venv.
 Smoke test (CPU, YOLOP test.jpg at 640x360 with a blurred box shadow k=(.45,.45,.5) — a toy check, NOT a result): psnr_in B0 19.18 / B1 24.33 / B3 31.41 dB. B3 runs in about 2 s per frame on CPU.
+
+## 2026-11-29 19:54 ET — correction
+The two previous entry headers (20:05 S3, 20:15 S4) are wrong; both were written before 19:54 ET. From now on I check `date` before writing each header.
+
+## 2026-11-29 19:55 ET — S0 CULane verified
+All 3 test archives extracted cleanly. Every one of the 34,680 images in list/test.txt exists, each with its .lines.txt annotation. Archives kept in data/raw/culane/_archives (space is not a problem on /mnt/store). S2 raw UFLDv2 on test3_shadow (930) running on CPU in tmux s2_culane_raw.
