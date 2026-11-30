@@ -16,13 +16,13 @@ Team: Aadya Arora, Susim Roy, Suchir Kohli, Guoshan Wang
 
 ## STATUS (the agent keeps this section up to date)
 
-Last updated: 2026-11-29 20:11 ET
+Last updated: 2026-11-29 21:24 ET
 
 | ID | Task | Phase | Tier | Status | Output |
 |----|------|-------|------|--------|--------|
-| S0 | Environment, data paths, existing code moved into repo, split + param-count checks | 0 | 1 | RUNNING (data + weights downloaded/verifying; BLOCKED on EXISTING_CODE path) | Setup block, PROGRESS 11/29 |
+| S0 | Environment, data paths, existing code moved into repo, split + param-count checks | 0 | 1 | RUNNING (env + all data/weights downloaded and verified; BLOCKED on EXISTING_CODE for code move, split and param checks) | Setup block, `data/verify_bdd.py` |
 | S1 | Evaluation harness (image metrics, YOLOP, UFLDv2/CULane) with unit tests | 0 | 1 | RUNNING (metrics, 15 tests, YOLOP + UFLDv2 wrappers, CULane runner done; BDD/YOLOP runner waits on the split files) | `eval/`, `tests/` |
-| S2 | Reference numbers + sanity checks (YOLOP on original, UFLDv2 on raw CULane, B0) | 0 | 1 | RUNNING (CULane shadow F1 75.08 vs published 75.3: PASS; normal split running on CPU; YOLOP + B0 wait on BDD images + split files) | `results/culane_f1.csv` |
+| S2 | Reference numbers + sanity checks (YOLOP on original, UFLDv2 on raw CULane, B0) | 0 | 1 | RUNNING (YOLOP: mIoU 91.55 / mAP 76.84 vs paper 91.5 / 76.5 PASS; CULane shadow 75.08 / normal 92.60 vs 75.3 / 92.5 PASS; B0 19.3 dB check needs EXISTING_CODE) | `results/yolop.csv`, `results/culane_f1.csv` |
 | S3 | Baselines B0, B1, B2 (B2 band size tuned on val) | 1 | 1 | RUNNING (code + toy tests done; runs need split files) | `baselines/classical.py` |
 | S4 | Baseline B3: pretrained ShadowFormer | 1 | 1 | RUNNING (ISTD+ weights loaded strictly, wrapper smoke-tested; runs need split files) | `baselines/shadowformer.py` |
 | S5 | Small val sweep (learning rate) shared by A1/A2/A3, then 3 seeds each at 4,800 iters | 1 | 1 | TODO | |
@@ -161,7 +161,11 @@ Beats B0 and B1 inside shadows; phantom rate goes down; drivable mIoU and mAP mo
 _pending_
 
 ### YOLOP: synthetic test
-_pending_
+| Method | Split | Images | Drivable mIoU (%) | Vehicle mAP@0.5 (%) | Recall@0.25 (%) | Missed-in-shadow (%) | Phantoms / 100 img |
+|---|---|---|---|---|---|---|---|
+| original | val_clearday_1764 | 1764 | 91.55 | 76.84 | 73.44 | – | – |
+
+YOLOP End-to-end, vehicles = car/bus/truck/train. mAP at conf 0.001 / NMS 0.6; recall, missed and phantoms at conf 0.25 / NMS 0.45. `val_clearday_1764` = all clear+daytime BDD100K val images (S2 reference).
 
 ### CULane lane F1
 | Method | Split | Images | Precision | Recall | F1 (%) |
@@ -195,4 +199,10 @@ UFLDv2 lane F1 on raw CULane (S2 reference; writes results/culane_f1.csv):
 ```
 CUDA_VISIBLE_DEVICES=<free gpu> $PY -m eval.run_culane --list data/raw/culane/list/test_split/test3_shadow.txt --split shadow_full --method raw
 CUDA_VISIBLE_DEVICES=<free gpu> $PY -m eval.run_culane --list data/raw/culane/list/test_split/test0_normal.txt --split normal_full --method raw
+```
+
+BDD100K check and YOLOP on the original clear+daytime val images (S2 reference; writes results/yolop.csv):
+```
+$PY data/verify_bdd.py --open_n 300
+CUDA_VISIBLE_DEVICES=<free gpu> $PY -m eval.run_yolop --stems data/lists/bdd_val_clearday_1764.txt --images data/raw/bdd100k/dronefreak_BDD100K/data/images_100k/100k/val --method original --split val_clearday_1764
 ```

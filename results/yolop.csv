@@ -1,0 +1,2 @@
+method,split,n_images,drivable_miou,drivable_iou,map50,recall_op,missed_in_shadow,gt_in_shadow,missed_in_shadow_rate,phantoms,phantom_per100
+original,val_clearday_1764,1764,0.91552,0.863,0.76841,0.7344,,,,,

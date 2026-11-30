@@ -74,3 +74,6 @@ All 3 test archives extracted cleanly. Every one of the 34,680 images in list/te
 - Drivable-mask encoding: the mirror README says 0 direct / 1 alternative / 2 background, but the *_drivable_id.png files are **0 background, 1 direct, 2 alternative**. Verified on 3 images against the colour PNGs (id0 = black, id1 = red, id2 = blue, 100% agreement). Found because the first 10-image YOLOP smoke test gave drivable mIoU 0.077; after the fix it is 0.914. eval/run_yolop.py now uses GT drivable = id 1 or 2. Drivable masks are named <stem>_drivable_id.png (fixed in verify_bdd.py and run_yolop.py).
 - UFLDv2 raw CULane normal (test0_normal, 9,621 images): P 0.929, R 0.923, **F1 92.60** vs published 92.5 (Table VII, ResNet-34, no TTA): PASS.
 - Launched YOLOP on the original 1,764 clear+daytime val images (CPU, tmux s2_yolop_ref). This is a reference on the clear+daytime val subset, not our test split, which comes from EXISTING_CODE.
+
+## 2026-11-29 21:24 ET — S2 YOLOP reference
+YOLOP End-to-end on the original 1,764 clear+daytime BDD100K val images (CPU): drivable mIoU **91.55** (paper 91.5), vehicle mAP@0.5 **76.84** (paper 76.5), recall at conf 0.25 = 73.4 (not comparable to the paper's 89.2, which is at conf 0.001). PASS. Remaining S2 item: B0 inside-shadow PSNR vs 19.3 dB on our test set needs the rendered test shadows from EXISTING_CODE.

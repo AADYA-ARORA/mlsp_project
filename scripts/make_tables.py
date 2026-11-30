@@ -35,7 +35,23 @@ def culane_table():
     return "\n".join(out)
 
 
-TABLES = {"CULane lane F1": culane_table}
+def yolop_table():
+    rows = read("yolop.csv")
+    if not rows:
+        return "_pending_"
+    f = lambda v, s=100, d=2: f"{float(v) * s:.{d}f}" if v not in ("", None) else "–"
+    out = ["| Method | Split | Images | Drivable mIoU (%) | Vehicle mAP@0.5 (%) | Recall@0.25 (%) | Missed-in-shadow (%) | Phantoms / 100 img |",
+           "|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        out.append(f"| {r['method']} | {r['split']} | {r['n_images']} | {f(r['drivable_miou'])} | {f(r['map50'])} | "
+                   f"{f(r['recall_op'])} | {f(r['missed_in_shadow_rate'])} | {f(r['phantom_per100'], 1, 1)} |")
+    out.append("")
+    out.append("YOLOP End-to-end, vehicles = car/bus/truck/train. mAP at conf 0.001 / NMS 0.6; recall, missed and "
+               "phantoms at conf 0.25 / NMS 0.45. `val_clearday_1764` = all clear+daytime BDD100K val images (S2 reference).")
+    return "\n".join(out)
+
+
+TABLES = {"YOLOP: synthetic test": yolop_table, "CULane lane F1": culane_table}
 
 
 def main():
