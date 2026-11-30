@@ -1,0 +1,2 @@
+method,split,n_images,tp,fp,fn,precision,recall,f1
+raw,shadow_full,930,2098,615,778,0.77331,0.72949,0.75076

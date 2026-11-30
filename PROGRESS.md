@@ -62,3 +62,9 @@ The two previous entry headers (20:05 S3, 20:15 S4) are wrong; both were written
 
 ## 2026-11-29 19:55 ET — S0 CULane verified
 All 3 test archives extracted cleanly. Every one of the 34,680 images in list/test.txt exists, each with its .lines.txt annotation. Archives kept in data/raw/culane/_archives (space is not a problem on /mnt/store). S2 raw UFLDv2 on test3_shadow (930) running on CPU in tmux s2_culane_raw.
+
+## 2026-11-29 20:11 ET — S2 (CULane reference) + S0 BDD labels
+- BDD100K labels: 10,000 val label JSONs from dronefreak/BDD100K; **clear+daytime = 1,764, exactly the spec** (no labels missing attributes). Strong evidence the mirror matches the data our split was built from. Images still downloading (198/10,000 at 20:10).
+- UFLDv2 CULane ResNet-34, raw images, full test3_shadow (930 images), no TTA, our Python F1 (30 px, IoU 0.5): TP 2098 / FP 615 / FN 778 -> P 0.773, R 0.729, **F1 75.08**. Published (UFLDv2 paper arXiv:2206.07389 Table VII, ResNet-34, no TTA): shadow **75.3**. Sanity check PASSED (within 0.25 pt), which also supports the Python F1 port.
+- Launched the normal split (test0_normal, 9,621 images) on CPU (no GPU < 2 GB): tmux s2_culane_raw_normal. Published normal: 92.5.
+- Command: `CUDA_VISIBLE_DEVICES="" $PY -m eval.run_culane --list data/raw/culane/list/test_split/test3_shadow.txt --split shadow_full --method raw --device cpu`
