@@ -51,3 +51,8 @@ baselines/classical.py: B0 identity; B1 relighting (linear RGB, per-channel gain
 Toy tests (tests/test_baselines.py): B1 recovers a uniform multiplicative shadow by > 15 dB inside; B2 by > 5 dB; both leave outside pixels unchanged. 20/20 tests pass.
 Can't run on real data until the split files / rendered shadows from EXISTING_CODE exist.
 data/verify_bdd.py: read-only acceptance check for the BDD mirror (counts, names, clear+daytime == 1,764, images open).
+
+## 2026-11-29 20:15 ET — S4 (code only)
+baselines/shadowformer.py: B3 = ShadowFormer ISTD+ release weights (weights/shadowformer_istdplus.pth). The release checkpoint loads strictly only with test.py's defaults: embed_dim 32, win_size 10, linear/leff (11.37M params). Inference as in test.py: RGB [0,1] + binary mask (M>=0.5), reflect pad to a multiple of 80, native resolution (640x360 -> 640x400 padded, then cropped; ISTD+ is 640x480, so no resizing), clamp.
+Added timm 0.9.16, einops, kornia, natsort, h5py to the venv.
+Smoke test (CPU, YOLOP test.jpg at 640x360 with a blurred box shadow k=(.45,.45,.5) — a toy check, NOT a result): psnr_in B0 19.18 / B1 24.33 / B3 31.41 dB. B3 runs in about 2 s per frame on CPU.
