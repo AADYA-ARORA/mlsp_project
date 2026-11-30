@@ -16,15 +16,15 @@ Team: Aadya Arora, Susim Roy, Suchir Kohli, Guoshan Wang
 
 ## STATUS (the agent keeps this section up to date)
 
-Last updated: 2026-11-29 19:55 ET
+Last updated: 2026-11-29 20:11 ET
 
 | ID | Task | Phase | Tier | Status | Output |
 |----|------|-------|------|--------|--------|
 | S0 | Environment, data paths, existing code moved into repo, split + param-count checks | 0 | 1 | RUNNING (data + weights downloaded/verifying; BLOCKED on EXISTING_CODE path) | Setup block, PROGRESS 11/29 |
 | S1 | Evaluation harness (image metrics, YOLOP, UFLDv2/CULane) with unit tests | 0 | 1 | RUNNING (metrics, 15 tests, YOLOP + UFLDv2 wrappers, CULane runner done; BDD/YOLOP runner waits on the split files) | `eval/`, `tests/` |
-| S2 | Reference numbers + sanity checks (YOLOP on original, UFLDv2 on raw CULane, B0) | 0 | 1 | TODO | |
-| S3 | Baselines B0, B1, B2 (B2 band size tuned on val) | 1 | 1 | TODO | |
-| S4 | Baseline B3: pretrained ShadowFormer | 1 | 1 | TODO | |
+| S2 | Reference numbers + sanity checks (YOLOP on original, UFLDv2 on raw CULane, B0) | 0 | 1 | RUNNING (CULane shadow F1 75.08 vs published 75.3: PASS; normal split running on CPU; YOLOP + B0 wait on BDD images + split files) | `results/culane_f1.csv` |
+| S3 | Baselines B0, B1, B2 (B2 band size tuned on val) | 1 | 1 | RUNNING (code + toy tests done; runs need split files) | `baselines/classical.py` |
+| S4 | Baseline B3: pretrained ShadowFormer | 1 | 1 | RUNNING (ISTD+ weights loaded strictly, wrapper smoke-tested; runs need split files) | `baselines/shadowformer.py` |
 | S5 | Small val sweep (learning rate) shared by A1/A2/A3, then 3 seeds each at 4,800 iters | 1 | 1 | TODO | |
 | S6 | Image-quality table (synthetic test) + paired bootstrap CIs | 2 | 1 | TODO | |
 | S7 | YOLOP table (synthetic test): original / shadowed / each method | 2 | 1 | TODO | |
@@ -164,7 +164,11 @@ _pending_
 _pending_
 
 ### CULane lane F1
-_pending_
+| Method | Split | Images | Precision | Recall | F1 (%) |
+|---|---|---|---|---|---|
+| raw | shadow_full | 930 | 0.773 | 0.729 | 75.08 |
+
+UFLDv2 CULane ResNet-34, no TTA, Python CULane F1 (30-px lanes, IoU 0.5). `*_full` = the complete official category list (S2 reference).
 
 ### Ablations and robustness
 _pending_
@@ -183,6 +187,8 @@ Metric unit tests:
 ```
 $PY -m pytest -q tests
 ```
+
+README results tables: `$PY scripts/make_tables.py`
 
 UFLDv2 lane F1 on raw CULane (S2 reference; writes results/culane_f1.csv):
 ```
