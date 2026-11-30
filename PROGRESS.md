@@ -42,3 +42,6 @@ Sources and checks (download logs in runs/_dl/):
 - Added yacs, prefetch_generator, tensorboard, addict, pathspec to the project venv.
 - Rule slip: I ran the 3-second YOLOP smoke test with CUDA_VISIBLE_DEVICES=6 in the same command as the nvidia-smi check. GPU 6 had been taken by another user (22 GB used) a few minutes earlier. My process used about 1 GB, exited in seconds and touched nothing else. From now on the GPU check is a separate step before every launch. At 20:05 no GPU had < 2 GB used, so the UFLDv2 test ran on CPU.
 - 15 unit tests still pass (now runnable with pytest in the venv).
+
+## 2026-11-29 19:50 ET — correction
+The previous entry's header time (20:10) is wrong. It was written at about 19:48 ET. BDD: I briefly started a second source (HF Xing1210/bdd100k, single 5.7 GB images zip) because I misjudged the label download as stalled. It wasn't (about 350 files/min), so I stopped that job and deleted its partial file. All BDD files come from the dronefreak mirrors only.
