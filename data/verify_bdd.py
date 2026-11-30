@@ -28,7 +28,7 @@ def main():
     a = ap.parse_args()
     labs = stem_map(LAB, ".json")
     imgs = stem_map(IMG, ".jpg")
-    drv = stem_map(DRV, ".png")
+    drv = stem_map(DRV, "_drivable_id.png")
     print(f"labels {len(labs)}  images {len(imgs)}  drivable {len(drv)}")
     print(f"labels without image {len(set(labs) - set(imgs))}  images without label {len(set(imgs) - set(labs))}"
           f"  labels without drivable {len(set(labs) - set(drv))}")

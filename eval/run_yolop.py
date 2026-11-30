@@ -6,7 +6,7 @@ Usage:
 
 - --images: directory searched recursively for <stem>.jpg / <stem>.png (originals or a method's outputs).
 - GT vehicles = BDD categories car/bus/truck/train merged (YOLOP's single_cls set); boxes are rescaled
-  from 1280x720 to the evaluated image size. GT drivable = direct or alternative area.
+  from 1280x720 to the evaluated image size. GT drivable = direct (id 1) or alternative (id 2) area.
 - --masks: optional dir of <stem>.png (uint8, 255 = full shadow) or <stem>.npy soft masks; enables
   missed-in-shadow and phantom rate. Without it those columns are blank.
 - Per-image YOLOP outputs are cached in runs/yolop_pred/<method>/<split>/<stem>.npz (skipped if present).
@@ -52,7 +52,9 @@ def gt_drivable(path, size):
     m = np.array(Image.open(path).resize(size, Image.NEAREST))
     if m.ndim == 3:
         m = m[..., 0]
-    return (m == 0) | (m == 1)  # BDD drivable labels: 0 direct, 1 alternative, 2 background
+    # *_drivable_id.png: 0 background, 1 direct, 2 alternative. Checked against the colour PNGs
+    # (black / red / blue); the mirror README's id list (0 direct, 1 alt, 2 bg) is wrong for these files.
+    return (m == 1) | (m == 2)
 
 
 def load_mask(masks, stem):
@@ -95,7 +97,7 @@ def main():
         stems = stems[: a.limit]
     imgs = stem_map(a.images, [".jpg", ".png"])
     labs = stem_map(LAB, [".json"])
-    drvs = stem_map(DRV, [".png"])
+    drvs = stem_map(DRV, ["_drivable_id.png"])
     masks = stem_map(a.masks, [".npy", ".png"]) if a.masks else None
     missing = [s for s in stems if s not in imgs or s not in labs or s not in drvs]
     if missing:

@@ -68,3 +68,9 @@ All 3 test archives extracted cleanly. Every one of the 34,680 images in list/te
 - UFLDv2 CULane ResNet-34, raw images, full test3_shadow (930 images), no TTA, our Python F1 (30 px, IoU 0.5): TP 2098 / FP 615 / FN 778 -> P 0.773, R 0.729, **F1 75.08**. Published (UFLDv2 paper arXiv:2206.07389 Table VII, ResNet-34, no TTA): shadow **75.3**. Sanity check PASSED (within 0.25 pt), which also supports the Python F1 port.
 - Launched the normal split (test0_normal, 9,621 images) on CPU (no GPU < 2 GB): tmux s2_culane_raw_normal. Published normal: 92.5.
 - Command: `CUDA_VISIBLE_DEVICES="" $PY -m eval.run_culane --list data/raw/culane/list/test_split/test3_shadow.txt --split shadow_full --method raw --device cpu`
+
+## 2026-11-29 21:17 ET — S0 BDD verified, S2 CULane normal, YOLOP drivable fix
+- BDD100K download complete: 10,000 val images, labels and drivable masks (dronefreak mirrors); names all match; 300 random images + masks open (1280x720); clear+daytime = 1,764.
+- Drivable-mask encoding: the mirror README says 0 direct / 1 alternative / 2 background, but the *_drivable_id.png files are **0 background, 1 direct, 2 alternative**. Verified on 3 images against the colour PNGs (id0 = black, id1 = red, id2 = blue, 100% agreement). Found because the first 10-image YOLOP smoke test gave drivable mIoU 0.077; after the fix it is 0.914. eval/run_yolop.py now uses GT drivable = id 1 or 2. Drivable masks are named <stem>_drivable_id.png (fixed in verify_bdd.py and run_yolop.py).
+- UFLDv2 raw CULane normal (test0_normal, 9,621 images): P 0.929, R 0.923, **F1 92.60** vs published 92.5 (Table VII, ResNet-34, no TTA): PASS.
+- Launched YOLOP on the original 1,764 clear+daytime val images (CPU, tmux s2_yolop_ref). This is a reference on the clear+daytime val subset, not our test split, which comes from EXISTING_CODE.

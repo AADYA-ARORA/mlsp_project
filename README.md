@@ -167,6 +167,7 @@ _pending_
 | Method | Split | Images | Precision | Recall | F1 (%) |
 |---|---|---|---|---|---|
 | raw | shadow_full | 930 | 0.773 | 0.729 | 75.08 |
+| raw | normal_full | 9621 | 0.929 | 0.923 | 92.60 |
 
 UFLDv2 CULane ResNet-34, no TTA, Python CULane F1 (30-px lanes, IoU 0.5). `*_full` = the complete official category list (S2 reference).
 
