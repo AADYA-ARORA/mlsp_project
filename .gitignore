@@ -19,6 +19,3 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 wandb/
-agent_logs/
-STOP
-.claude/settings.local.json
