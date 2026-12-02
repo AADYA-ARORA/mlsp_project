@@ -76,8 +76,9 @@ def get_mask(small, rel, mask_mode, yolop=None):
         ex = vehicle_exclusion(yolop, small) if mask_mode == "yolo_excl" else None
         m = estimate_mask(small, exclude=ex)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    Image.fromarray(np.round(m * 255).astype(np.uint8)).save(p + ".tmp.png")
-    os.replace(p + ".tmp.png", p)
+    tmp = f"{p}.{os.getpid()}.tmp.png"  # several jobs may cache the same mask at once
+    Image.fromarray(np.round(m * 255).astype(np.uint8)).save(tmp)
+    os.replace(tmp, p)
     return m
 
 

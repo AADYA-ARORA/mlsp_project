@@ -69,7 +69,7 @@ def convergence():
                 if "{s}" not in pre:
                     break
         ax.axhline(32.5, color=MUTED, lw=1, ls="--")
-        ax.text(1, 32.0, "plateau ≈ 32.5 dB", color=INK2, fontsize=11, va="top")
+        ax.text(50, 32.2, "plateau ≈ 32.5 dB", color=INK2, fontsize=11, va="top", ha="right")
         ax.set_title(title, fontsize=14, color=INK, loc="left")
         ax.set_xlabel("training iterations (thousands)")
     axes[0].set_ylabel("val PSNR inside shadow (dB)")
@@ -226,9 +226,10 @@ def hard():
         ax.bar(x + (k - 0.5) * 0.38, [v[0] for v in vals], 0.36, color=c, label=lab,
                yerr=[v[1] if v[2] > 1 else 0 for v in vals], ecolor=INK2, capsize=3)
         for xi, v in zip(x, vals):
-            ax.text(xi + (k - 0.5) * 0.38, v[0] + 0.5, f"{v[0]:.1f}", ha="center", fontsize=12)
+            ax.text(xi + (k - 0.5) * 0.38, v[0] + (v[1] if v[2] > 1 else 0) + 0.6, f"{v[0]:.1f}", ha="center", fontsize=12)
     ax.set_xticks(x, [m[0] for m in ms], fontsize=13)
     ax.set_ylabel("PSNR inside shadow (dB)")
+    ax.set_ylim(0, 48)
     ax.legend(loc="upper left")
     ax.grid(axis="x", visible=False)
     save(fig, "hard")

@@ -1,0 +1,19 @@
+{
+ "typical": [
+  "c62efadc-d5d01fc2",
+  "b1f0efd9-e900c6e5",
+  "bea4ac92-340863d9",
+  "c6f14304-e9ad93b9"
+ ],
+ "showcase": [
+  "c0f978fa-0651fdd0",
+  "b85eb331-920d81fe",
+  "c6d77a40-03423c96",
+  "c90b5398-63556b1c"
+ ],
+ "failures": [
+  "c1f9740a-41816cad",
+  "bd735753-49b2ce68",
+  "c1fdd182-28e0d6aa"
+ ]
+}

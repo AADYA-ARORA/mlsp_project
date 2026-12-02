@@ -104,7 +104,7 @@ def boxes(im, dets, gt, scale):
     return im
 
 
-def title_card(frames, label):
+def title_card(frames, label, clabel):
     c = canvas()
     d = ImageDraw.Draw(c)
     text(d, (W // 2, 300), "Fourier-domain shadow removal for driving scenes", 64, anchor="mm")
@@ -112,8 +112,8 @@ def title_card(frames, label):
     lines = [("What you will see", 40, YEL),
              (f"1. Synthetic shadows on BDD100K road images: input, {label} output, ground truth", 34, WHT),
              ("   Watch the shadow (yellow outline) disappear, and YOLOP's car boxes (red) change", 34, (200, 200, 200)),
-             (f"2. Real shadows on CULane: lane detection (UFLDv2) before and after {label}", 34, WHT),
-             ("   plus a heatmap of exactly which pixels the model changed", 34, (200, 200, 200))]
+             ("2. Real shadows on CULane: lane detection (UFLDv2) before and after removal", 34, WHT),
+             (f"   model: {clabel}; heatmap = which pixels it changed", 34, (200, 200, 200))]
     y = 520
     for s, sz, col in lines:
         text(d, (360, y), s, sz, col, bold=(col == YEL))
@@ -280,7 +280,10 @@ def culane_segment(frames, ctag, label, mask_kind, step=4, hold=8):
         f_raw = L.f1_from_counts(*tot["raw"])["f1"] * 100
         f_us = L.f1_from_counts(*tot[ctag])["f1"] * 100
         text(d, (980, 790), "Lane F1 on this video so far", 32)
-        text(d, (980, 840), f"input {f_raw:.1f}   ·   {label} {f_us:.1f}", 40, GRN if f_us > f_raw + 0.05 else (WHT if abs(f_us - f_raw) <= 0.05 else RED))
+        col = GRN if f_us > f_raw + 0.05 else (WHT if abs(f_us - f_raw) <= 0.05 else RED)
+        text(d, (980, 845), f"input {f_raw:.1f}", 40)
+        text(d, (980, 900), f"after removal {f_us:.1f}", 40, col)
+        text(d, (980, 960), label, 28, (190, 190, 190), False)
         frames += [c] * hold
     return {k: L.f1_from_counts(*v) for k, v in tot.items()}
 
@@ -299,18 +302,19 @@ def main():
     ap.add_argument("--culane_tag", required=True)
     ap.add_argument("--mask_kind", default="est")
     ap.add_argument("--label", default="Ours")
+    ap.add_argument("--culane_label", default=None, help="label of the real-image setting (default: --label)")
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "demo", "osr_demo.mp4"))
     ap.add_argument("--preview", action="store_true", help="write sampled frames only")
     a = ap.parse_args()
     frames = []
-    title_card(frames, a.label)
+    title_card(frames, a.label, a.culane_label or a.label)
     exs = pick_examples(a.tag)
     marks = {"title": 0}
     for i, ex in enumerate(exs):
         marks[f"ex{i + 1}"] = len(frames)
         synthetic_segment(frames, ex, a.tag, a.label, i + 1, len(exs))
     marks["culane"] = len(frames)
-    cul = culane_segment(frames, a.culane_tag, a.label, a.mask_kind)
+    cul = culane_segment(frames, a.culane_tag, a.culane_label or a.label, a.mask_kind)
     marks["end"] = len(frames)
     end_card(frames, a.label, cul)
     print("examples:", [(e["stem"], e["split"], e["fix"], round(e["gain"], 2)) for e in exs])
