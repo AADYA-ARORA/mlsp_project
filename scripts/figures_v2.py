@@ -54,7 +54,14 @@ def save(fig, name):
     print("wrote", name)
 
 
+def plateau():
+    v = [c["psnr_in"] for p in glob.glob(os.path.join(R, "runs", "*.json")) for j in [json.load(open(p))]
+         if j.get("iters") == 50000 for c in j.get("curve", []) if c["step"] == 5000]
+    return float(np.median(v))
+
+
 def convergence():
+    pl = plateau()
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.6), sharey=True)
     for ax, (pre, title) in zip(axes, (("R1_{v}_50k_lr4e-4_s0", "No clipping (round-1 recipe)"),
                                        ("R2clip_{v}_50k_lr4e-4_s{s}", "Clip 1.0 + warm-up (round-2 recipe)"))):
@@ -68,13 +75,13 @@ def convergence():
                         color=VCOL[v], lw=2, alpha=1.0 if s == 0 else 0.45, label=VNAME[v] if s == 0 else None)
                 if "{s}" not in pre:
                     break
-        ax.axhline(32.5, color=MUTED, lw=1, ls="--")
-        ax.text(50, 32.2, "plateau ≈ 32.5 dB", color=INK2, fontsize=11, va="top", ha="right")
+        ax.axhline(pl, color=MUTED, lw=1, ls="--")
+        ax.text(50, pl - 0.3, f"plateau ≈ {pl:.1f} dB", color=INK2, fontsize=11, va="top", ha="right")
         ax.set_title(title, fontsize=14, color=INK, loc="left")
         ax.set_xlabel("training iterations (thousands)")
     axes[0].set_ylabel("val PSNR inside shadow (dB)")
-    axes[0].legend(loc="lower right")
-    axes[1].text(0.99, 0.02, "faint lines = seeds 1, 2", transform=axes[1].transAxes, ha="right", color=MUTED, fontsize=11)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.07), fontsize=13)
+    axes[1].text(0.02, 0.98, "faint lines = seeds 1, 2", transform=axes[1].transAxes, ha="left", va="top", color=MUTED, fontsize=11)
     save(fig, "convergence")
 
 
@@ -180,9 +187,27 @@ def pick_showcase(n=4, max_per_type=2, min_area=0.05):
 
 
 def showcase():
+    """2 x 2 examples, each as input | ours | ground truth (wide layout for a 16:9 slide)."""
     picks = pick_showcase()
-    _grid(picks, [("Input with shadow", "input"), ("After our removal", ours_tag()), ("Ground truth", "clean")],
-          "showcase", crop=False, col_w=5.4, row_h=3.1)
+    cols = [("Input with shadow", "input"), ("After our removal", ours_tag()), ("Ground truth", "clean")]
+    pi, b0 = per_image(ours_tag()), per_image("B0_s0")
+    fig, axs = plt.subplots(2, 6, figsize=(24, 5.2))
+    for e, st in enumerate(picks):
+        m = mask_of(st)
+        for j, (title, tag) in enumerate(cols):
+            ax = axs[e // 2, (e % 2) * 3 + j]
+            ax.imshow(np.asarray(Image.open(out_path(tag, st)).convert("RGB")))
+            if tag == "input":
+                contour(ax, m)
+            _off(ax)
+            v = b0.get(st) if tag == "input" else pi.get(st) if tag != "clean" else None
+            if v:
+                ax.text(0.02, 0.96, f"{float(v['psnr_in']):.1f} dB", transform=ax.transAxes, va="top", color="white",
+                        fontsize=15, fontweight="bold", bbox=dict(facecolor="black", alpha=0.6, pad=2, lw=0))
+            if e < 2:
+                ax.set_title(title, fontsize=18, color=INK)
+    plt.subplots_adjust(wspace=0.03, hspace=0.06)
+    save(fig, "showcase")
     return picks
 
 
@@ -264,9 +289,10 @@ def culane():
     for r in rows:
         b, _, sd = r["method"].rpartition("_s")
         f1.setdefault((r["split"], b if sd.isdigit() else r["method"]), []).append(100 * float(r["f1"]))
-    ms = [("B1 relighting", "B1"), ("B3 ShadowFormer", "B3"), (SEL["ours_label"], SEL["ours"])]
+    ms = [("B1 relighting\n(brightness mask)", "B1"), ("B3 ShadowFormer\n(brightness mask)", "B3"),
+          (SEL["ours_label"] + "\n(brightness mask)", SEL["ours"])]
     if SEL.get("real"):
-        ms.append((SEL["real_label"], SEL["real"]))
+        ms.append((SEL["real_label"].replace(" + ", "\n(") + ")", SEL["real"]))
     splits = [("shadow_300", "real shadows (CULane shadow split)"), ("normal_300", "no shadows (normal split)")]
     fig, ax = plt.subplots(figsize=(11, 4.4))
     x = np.arange(len(ms))
@@ -281,7 +307,9 @@ def culane():
     ax.axhline(0, color=INK2, lw=1)
     ax.set_xticks(x, [m[0] for m in ms], fontsize=13)
     ax.set_ylabel("lane F1 change vs raw (points)")
-    ax.legend(loc="lower left")
+    lo = min(np.nanmin([np.mean(f1[(sp, m)]) - np.mean(f1[(sp, "raw")]) for sp, _ in splits for _, m in ms if (sp, m) in f1]), 0)
+    ax.set_ylim(lo - 0.9, 1.3)
+    ax.legend(loc="lower right")
     ax.grid(axis="x", visible=False)
     save(fig, "culane")
 

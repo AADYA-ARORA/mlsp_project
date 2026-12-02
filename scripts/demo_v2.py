@@ -328,7 +328,7 @@ def main():
             if v + off < len(frames):
                 frames[v + off].save(os.path.join(prev, f"{k}_{off}.png"))
     frames[marks["ex1"] + int(3.5 * FPS)].save(os.path.join(prev, "wipe_mid.png"))
-    frames[marks["culane"] + 10 * 8].save(os.path.join(ROOT, "results", "demo", "poster.png"))
+    frames[marks["ex1"] + FPS].save(os.path.join(ROOT, "results", "demo", "poster.png"))
     if a.preview:
         return
     for f in os.listdir(tmp):
