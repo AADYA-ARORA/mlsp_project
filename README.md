@@ -18,13 +18,24 @@ Hard shadows on the road confuse perception models: a dark tree canopy can look 
 - **BDD100K val:** the 1,764 images labelled clear + daytime, minus images with too little visible road (drivable area < 1% of the frame) or no valid place to put a shadow. The original proposal removed 71 (leaving 1,693); our regenerated build with the same rule removes 84, leaving **1,680**.
 - **Split by image:** 1,198 train (4 random 192×192 crops each, cut after splitting), 194 val, 288 test, all at 640×360. The split files and seeds are fixed and committed under `data/splits/` (`manifest.json` has the regenerated counts).
 - **Synthetic shadows** in linear RGB: `I_c' = I_c · (1 − M(1 − k_c))`, where M is a soft mask in [0,1], k ∈ [0.3, 0.6] and the blue channel gets up to +0.1 (skylight). Three shadow types: tree canopy, vehicle, pole/overpass, placed near the road. The target is the unmodified image.
+- **Training shadows v2 (training data only):** a second renderer (`data/shadows_v2.py`) with soft penumbras (sharp and wide blur blended along a random ramp), a wider darkness range k ∈ [0.15, 0.7] (blue up to +0.15), shadows anchored on vehicles and lane markings, and sometimes two overlapping shadows. Final models train on the original crops plus 4,788 v2 crops of the same 1,198 training images; val and test never change.
+- **Hard-shadow test (extra setting, added after the progress report):** the same 288 test images with darker shadows, k ∈ [0.15, 0.4], rendered once with a new fixed seed (`data/build_hard.py`, `data/splits/render_test_hard.jsonl`); a matching `val_hard` set is used only for selection.
 - **Real shadows:** 300 images each from CULane's official **shadow** and **normal** test splits, drawn with a fixed seed (`data/splits/culane_{shadow,normal}_300.txt`). The normal split is the do-no-harm control.
 
 ### Model (A3)
 - Small U-Net, about 1.86M parameters. Encoder 24/48/96, bottleneck 192, decoder 96/48/24; stride-2 conv down, bilinear up. Input = image + mask; output = an RGB correction added to the input.
 - Each block has a spatial branch (two 3×3 convs) and a frequency branch: non-overlapping 32×32 windows → `rfft2` per channel → `F' = F · exp(f_A + i·g_P)`, where f_A and g_P are small 1×1-conv nets that also see the resized mask, bounded to ±3 and ±π/4, with zero-initialised last layers → `irfft2`. The two branches are concatenated, mixed by a 1×1 conv and added back as a residual.
 - Loss: `L1(Ŷ,C) + 0.05·L1(|FŶ|,|FC|) + 0.01·mean(1 − cos Δφ) + 0.1·(1 − SSIM)`.
-- AdamW, cosine decay, batch 8, 4,800 iterations; learning rate chosen on val from {1e-4, 2e-4, 4e-4} for each variant.
+- Progress-report setting (round 1, kept as an ablation): AdamW, cosine decay, batch 8, 4,800 iterations; learning rate chosen on val from {1e-4, 2e-4, 4e-4} for each variant.
+- Final setting (round 2, chosen on val): 50,000 iterations, lr 4e-4, gradient-norm clipping 1.0 and a 1,000-iteration linear warm-up before the cosine decay, original + v2 training shadows, 3 seeds per variant. Validation curves show a plateau near 32.5 dB followed by a sudden jump; without clipping the jump comes at a seed-dependent time, which caused the large seed spread at 20k iterations in round 1.
+- Tried and not adopted (val results in `results/val_table.md`): a multiplicative linear-RGB gain output head, a larger model (Ours-L, about 4.1M parameters), v2 training shadows alone.
+
+### Masks for real images
+- **Brightness rule** (`eval/shadow_mask.py`, round 1).
+- **SILT** (ICCV 2023), a pretrained shadow detector (PVTv2-B5, trained on SBU), `eval/silt_wrapper.py`; rows above the road region are cleared.
+- **Mask-robust training** (`osr/maskaug.py`): during training the input mask is eroded / dilated / blurred / corrupted with noise blobs, or replaced by the brightness-rule mask of the same crop, while the loss still uses the clean target.
+- **Joint model** (`osr/model.py: JointNet`): a 0.63M-parameter U-Net predicts the shadow mask from the image (BCE + Dice to the rendered mask), and the removal network uses that mask, so no external mask is needed.
+- Real-image options are compared on CULane *dev* frames that are not in the 300-frame test lists (`data/splits/culane_{shadow,normal}_dev.txt`).
 
 ### Variants and baselines (all receive the same mask)
 | Name | Method |
@@ -42,6 +53,7 @@ Hard shadows on the road confuse perception models: a dark tree canopy can look 
 - **YOLOP (synthetic test):** drivable-area mIoU, vehicle mAP@0.5, missed-in-shadow (unmatched GT vehicles with > 50% of the box in shadow) and phantom rate (detections per 100 images with IoU < 0.3 to every GT vehicle and > 50% of the box in shadow), on original, shadowed and every method's output.
 - **CULane (UFLDv2, estimated masks):** standard lane F1 (30-px lanes, IoU 0.5), raw vs every method, shadow and normal splits. Masks come from a brightness rule (`eval/shadow_mask.py`); methods run at half resolution and their correction is upsampled onto the full frame.
 - **Controlled CULane test (exact masks):** our renderer applied to the CULane normal subset (road = area between the outer ground-truth lanes), so that mask quality and removal quality can be told apart.
+- **Hard-shadow test** (extra setting): image quality and YOLOP on `test_hard`.
 - **Ablations:** window size (16 / 32 / 64 / global), 50%-overlap windows, 20k-iteration training, mask perturbations (erode / dilate / noisy / estimated), held-out shadow type, runtime.
 
 ---
