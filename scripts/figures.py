@@ -126,6 +126,31 @@ def fig_oracle_window():
         n = max(h[1][2] for h in have)
         ax.set_title(f"Trained A3 (test, {n} seeds)", fontsize=15, loc="left")
     save(fig, "oracle_window")
+    # single-panel versions for slides
+    for i, name in ((0, "oracle"), (1, "window_ablation")):
+        fig2, ax2 = plt.subplots(figsize=(7.5, 4.8))
+        _replot(axs[i], ax2)
+        save(fig2, name)
+
+
+def _replot(src, dst):
+    """Copy lines / errorbars / texts of one axis onto a fresh axis (for single-panel slide figures)."""
+    for ln in src.get_lines():
+        dst.plot(*ln.get_data(), ls=ln.get_linestyle(), marker=ln.get_marker(), color=ln.get_color(), lw=ln.get_linewidth(),
+                 ms=ln.get_markersize(), label=ln.get_label())
+    for c in src.collections:
+        segs = getattr(c, "get_segments", lambda: [])()
+        for sg in segs:
+            dst.plot(*np.asarray(sg).T, color=c.get_edgecolor()[0], lw=1.5)
+    for t in src.texts:
+        dst.text(*t.get_position(), t.get_text(), color=t.get_color(), fontsize=t.get_fontsize(), ha=t.get_ha())
+    dst.set_xticks(src.get_xticks(), [t.get_text() for t in src.get_xticklabels()])
+    dst.set_xlim(src.get_xlim()); dst.set_ylim(src.get_ylim())
+    dst.set_xlabel(src.get_xlabel()); dst.set_ylabel(src.get_ylabel())
+    if src.get_legend():
+        h = [l for l in dst.get_lines() if not l.get_label().startswith("_")]
+        if h:
+            dst.legend(handles=h, frameon=False, fontsize=13, loc="upper right")
 
 
 def fig_culane():
@@ -151,9 +176,9 @@ def fig_culane():
     ax.axhline(0, color=INK, lw=1)
     ax.set_xticks(x, ms)
     ax.set_ylabel("Δ lane F1 vs raw (points)")
-    ax.legend(frameon=False, loc="lower left", fontsize=13)
+    ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.08), ncol=2, fontsize=13)
     ax.set_title(f"UFLDv2 on CULane (raw F1: shadow {100 * a[('shadow_300', 'raw')][0]:.2f}, normal {100 * a[('normal_300', 'raw')][0]:.2f})",
-                 loc="left", fontsize=14)
+                 loc="left", fontsize=14, pad=40)
     ax.grid(axis="x", visible=False)
     save(fig, "culane_delta")
 
@@ -325,7 +350,58 @@ def fig_dataset():
     save(fig, "dataset_examples")
 
 
-ALL = {f.__name__[4:]: f for f in (fig_psnr_bars, fig_oracle_window, fig_culane, fig_mask_robust, fig_heldout,
+def fig_architecture():
+    """Schematic of A3: U-Net levels (top) and one block's frequency branch (bottom). No data."""
+    from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+    fig, ax = plt.subplots(figsize=(14, 7.0))
+    ax.set_xlim(0, 14); ax.set_ylim(0, 7.0); ax.axis("off")
+
+    def box(x, y, w, h, text, fc, tc=INK, fs=13, bold=False):
+        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.12", fc=fc, ec="none"))
+        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=fs, color=tc, weight="bold" if bold else "normal")
+
+    def arrow(x0, y0, x1, y1, c=INK2):
+        ax.add_patch(FancyArrowPatch((x0, y0), (x1, y1), arrowstyle="-|>", mutation_scale=14, color=c, lw=1.6))
+
+    # top: U-Net
+    ys = [5.8, 5.05, 4.3, 3.55]
+    chans = ["24", "48", "96", "192"]
+    box(0.1, 5.75, 1.5, 0.75, "image +\nmask", "#e4e3df", fs=12)
+    for i, (y, c) in enumerate(zip(ys, chans)):
+        box(1.9 + i * 0.9, y, 1.2, 0.6, f"block {c}", "#cfe0f6" if i < 3 else "#a9c8ef", fs=12)
+        if i < 3:
+            box(7.6 - i * 0.9 + 1.8, y, 1.2, 0.6, f"block {c}", "#cfe0f6", fs=12)
+            ax.annotate("", xy=(7.6 - i * 0.9 + 1.8, y + 0.3), xytext=(3.1 + i * 0.9, y + 0.3),
+                        arrowprops=dict(arrowstyle="-|>", color="#b9b8b2", lw=1.2, ls="--"))
+    box(11.6, 5.75, 2.2, 0.75, "output = input\n+ RGB correction", "#e4e3df", fs=12)
+    arrow(1.6, 6.1, 1.9, 6.1); arrow(10.6, 6.1, 11.6, 6.1)
+    ax.text(5.9, 3.2, "stride-2 conv down, bilinear up, skip connections (dashed); ~1.85M parameters",
+            ha="center", fontsize=12, color=INK2)
+    # bottom: one block
+    y = 0.55
+    box(0.1, y + 0.55, 1.4, 0.8, "features x\n+ mask", "#e4e3df", fs=12)
+    box(2.0, y + 1.25, 4.4, 0.7, "spatial: 3×3 conv → GELU → 3×3 conv", "#d8efe5", fs=12)
+    steps = [("32×32\nwindows", 1.15), ("rfft2", 0.85), ("F·exp(f_A + i·g_P)", 2.5), ("irfft2", 0.85)]
+    x = 2.0
+    for t, w in steps:
+        box(x, y - 0.05, w, 0.8, t, "#2a78d6" if "exp" in t else "#cfe0f6", tc="white" if "exp" in t else INK, fs=12,
+            bold="exp" in t)
+        if x > 2.0:
+            arrow(x - 0.15, y + 0.35, x, y + 0.35)
+        x += w + 0.15
+    box(x + 0.3, y + 0.55, 1.6, 0.8, "concat →\n1×1 mix", "#e4e3df", fs=12)
+    box(x + 2.25, y + 0.55, 1.5, 0.8, "+ x\n(residual)", "#e4e3df", fs=12)
+    arrow(1.5, y + 1.05, 2.0, y + 1.55); arrow(1.5, y + 0.85, 2.0, y + 0.35)
+    arrow(6.4, y + 1.6, x + 0.3, y + 1.1); arrow(x - 0.15, y + 0.35, x + 0.3, y + 0.75)
+    arrow(x + 1.9, y + 0.95, x + 2.25, y + 0.95)
+    ax.text(5.45, 0.05, "f_A, g_P: 1×1-conv nets on [log|F|, window mask mean]; bounded ±3 and ±π/4; zero-initialised (block starts as identity)",
+            ha="center", fontsize=11.5, color=INK2)
+    ax.plot([0.1, 13.8], [2.95, 2.95], color=GRID, lw=1)
+    ax.text(0.1, 2.8, "inside every block", fontsize=12, color=INK2, va="top", style="italic")
+    save(fig, "architecture")
+
+
+ALL = {f.__name__[4:]: f for f in (fig_architecture, fig_psnr_bars, fig_oracle_window, fig_culane, fig_mask_robust, fig_heldout,
                                     fig_qualitative, fig_failure, fig_dataset)}
 
 if __name__ == "__main__":
