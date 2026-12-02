@@ -21,7 +21,7 @@ You are running unattended on a shared lab GPU server, restarted automatically b
 - Eval scripts skip outputs that already exist and append rows to `results/*.csv` keyed by (method, seed, split), so re-running never duplicates rows.
 
 ## 3. Don't crash the GPUs (shared server)
-- Before launching, check `nvidia-smi`. Use only GPUs with < 2 GB used and no other users' processes; always set `CUDA_VISIBLE_DEVICES`. Never kill or touch other users' processes.
+- Before launching, check `nvidia-smi`. Use any GPU with at least 8 GB free and under 70% utilization (sharing with other users is fine; our model is small); always set `CUDA_VISIBLE_DEVICES`. Never kill or touch other users' processes.
 - **Smoke test** every new script/config first (50 iterations, or 10 images).
 - CUDA OOM: halve the batch, keep the effective batch with gradient accumulation, log it, retry.
 - Check `df -h` before large outputs. Keep only `last.pt` + `best.pt` per run. Output images for eval go under `runs/` (not git) and are deleted once their metrics are saved, except those used for figures.
@@ -29,7 +29,7 @@ You are running unattended on a shared lab GPU server, restarted automatically b
 
 ## 4. Fail fast, don't loop
 - If the same thing fails **twice for the same reason**, mark the task `FAILED (reason)`, write what you tried in PROGRESS.md, and move on. Don't spend more than ~45 minutes stuck on one problem.
-- Missing data/weights: first try to get them yourself as described in DOWNLOADS.md. Ones you still can't get: mark `SKIPPED (missing X)`, add a line under **NEEDS AADYA** in the README, and continue. **Never wait for a human.**
+- Missing data/weights: first try to get them yourself as described in DOWNLOADS.md. Ones you still can't get: mark `SKIPPED (missing X)`, add a line under **NEEDS AADYA** in the README, and continue. **Never wait for a human.** Prefer a documented workaround over SKIPPED.
 
 ## 5. Git
 - Commits must look like Aadya's own work. **Never add `Co-Authored-By`, "Generated with Claude Code", session links, or any AI attribution** to commit messages, code comments, the README or results. Don't change `git config` (user.name / user.email are already set).
@@ -44,7 +44,7 @@ You are running unattended on a shared lab GPU server, restarted automatically b
 - Keep "How to run" current with the exact commands.
 
 ## 7. Scientific honesty
-- The split, test set, CULane lists and rendering seeds are fixed. Tune only on val. Never look at test numbers to choose a hyperparameter.
+- Once created and committed, the split, test set, CULane lists and rendering seeds are fixed. Tune only on val. Never look at test numbers to choose a hyperparameter.
 - All methods get the same mask. A1/A2/A3 get the same tuning budget and iterations, and similar parameter counts (log them).
 - Report every result, including ones where our model loses. Don't change metric definitions after seeing results.
 - If a sanity check fails, say so in PROGRESS.md and NEEDS AADYA; don't hide it.
