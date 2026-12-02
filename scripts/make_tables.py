@@ -20,7 +20,12 @@ def read(name):
 
 
 LEARNED = ("A1", "A2", "A3")
-ORDER = ["original", "shadowed", "raw", "B0", "B1", "B2", "B3", "A1", "A2", "A3"]
+ORDER = ["original", "shadowed", "raw", "B0", "B1", "B2", "B3", "A1", "A2", "A3", "A1conv", "A2conv", "A3conv", "robust", "joint"]
+ROUND1 = ("B0", "B1", "B2", "B3", "A1", "A2", "A3")
+FINAL = [("B0", "B0 no removal"), ("B1", "B1 relighting"), ("B2", "B2 FDA swap"), ("B3", "B3 ShadowFormer"),
+         ("A1conv", "A1 spatial only"), ("A3conv", "A3 amplitude + phase"), ("A2conv", "**Ours** = A2 amplitude only"),
+         ("robust", "Ours, mask-robust training"), ("joint", "Ours, joint mask (own mask)"),
+         ("A1clip50", "A1, v1 data only"), ("A2clip50", "A2, v1 data only"), ("A3clip50", "A3, v1 data only")]
 
 
 def _rank(m):
@@ -75,7 +80,7 @@ def method_name(tag):
 
 def image_table():
     rows = [r for r in read("image_quality.csv") if r["split"] == "test" and r["mask_mode"] == "exact" and r["types"] == "all"]
-    rows = [r for r in rows if r["method"] in ORDER]
+    rows = [r for r in rows if r["method"] in ROUND1]
     if not rows:
         return "_pending_"
     F = ["psnr_in", "psnr_all", "psnr_out", "ssim_in", "rmse_in"]
@@ -89,16 +94,60 @@ def image_table():
     body = _bold_best(body, 2)
     out += body
     out.append("")
-    out.append(f"Synthetic test set ({rows[0]['n_images']} images, 640x360), exact masks. Learned models: mean ± std over seeds. "
+    out.append(f"Progress-report setting: 4,800 iterations, no clipping, original training shadows. Synthetic test set "
+               f"({rows[0]['n_images']} images, 640x360), exact masks. Learned models: mean ± std over seeds. "
                "in/out = pixels with mask >= 0.5 / < 0.5.")
+    return "\n".join(out)
+
+
+def final_table():
+    iq = [r for r in read("image_quality.csv") if r["types"] == "all"]
+    agg = _agg(iq, lambda r: (r["method"], r["split"], r["mask_mode"]), ["psnr_in", "ssim_in", "psnr_all"])
+    if ("A2conv", "test", "exact") not in agg:
+        return "_pending_"
+    out = ["| Method | Seeds | PSNR in (dB) | SSIM in | PSNR all (dB) | Hard test: PSNR in (dB) | Estimated mask: PSNR in (dB) |",
+           "|---|---|---|---|---|---|---|"]
+    body = []
+    for m, lab in FINAL:
+        a = agg.get((m, "test", "exact"))
+        if not a:
+            continue
+        h, e = agg.get((m, "test_hard", "exact")), agg.get((m, "test", "estimated"))
+        body.append(f"| {lab} | {a['psnr_in'][2]} | {_fmt(a['psnr_in'])} | {_fmt(a['ssim_in'], 1, 4)} | {_fmt(a['psnr_all'])} | "
+                    f"{_fmt(h['psnr_in']) if h else '–'} | {_fmt(e['psnr_in']) if e else '–'} |")
+    out += _bold_best(body, 2)
+    out += ["", "Final setting: 50k iterations, clip 1.0 + 1k warm-up, lr 4e-4, original + v2 training shadows (\"v1 data only\" rows: "
+            "same recipe without v2 shadows). Ours = A2, chosen on val before any test run (results/final_selection.md). "
+            "Synthetic test set (288 images), exact masks unless stated. **Hard test** = the same images with darker shadows "
+            "(k 0.15-0.4), an extra setting added after the progress report. **Estimated mask** = the brightness-rule mask "
+            "instead of the true one. The joint model ignores the given mask."]
     bs = read("bootstrap.csv")
     if bs:
         out += ["", "Paired bootstrap (1,000 resamples over test images; learned models averaged over seeds per image):", "",
-                "| Comparison | Metric | Mean difference | 95% CI | Fraction of resamples <= 0 |", "|---|---|---|---|---|"]
+                "| Comparison | Split | Metric | Mean difference | 95% CI | Fraction of resamples <= 0 |", "|---|---|---|---|---|---|"]
         for r in bs:
             dd = 4 if r["metric"].startswith("ssim") else 3
-            out.append(f"| {r['a']} − {r['b']} | {r['metric']} | {float(r['mean_diff']):+.{dd}f} | "
+            out.append(f"| {r['a']} − {r['b']} | {r.get('split') or 'test'} | {r['metric']} | {float(r['mean_diff']):+.{dd}f} | "
                        f"[{float(r['ci_lo']):+.{dd}f}, {float(r['ci_hi']):+.{dd}f}] | {float(r['p_le_0']):.3f} |")
+    return "\n".join(out)
+
+
+def selection_table():
+    import json
+    p = os.path.join(ROOT, "results", "final_selection.json")
+    if not os.path.exists(p):
+        return "_pending_"
+    sel = json.load(open(p))
+    tr = {r["name"]: r for r in read("train_runs.csv")}
+    out = ["| Run group | Seeds | Val PSNR in (dB) |", "|---|---|---|"]
+    for g in ["R2v12c_A1_50k_lr4e-4", "R2v12c_A2_50k_lr4e-4", "R2v12c_A3_50k_lr4e-4", "R2clip_A1_50k_lr4e-4",
+              "R2clip_A2_50k_lr4e-4", "R2clip_A3_50k_lr4e-4", "R2augv12c_A2_50k_lr4e-4", "R2jointv12c_A2_50k_lr4e-4"]:
+        v = [float(r["val_psnr_in"]) for n, r in tr.items() if n.rsplit("_s", 1)[0] == g]
+        if v:
+            out.append(f"| {g} | {len(v)} | {_fmt((sum(v) / len(v), (sum((x - sum(v) / len(v)) ** 2 for x in v) / (len(v) - 1)) ** 0.5 if len(v) > 1 else None, len(v)))} |")
+    out += ["", f"Ours = {sel['ours_variant']} (highest 3-seed val mean); for real CULane frames: {sel['real_label']} "
+            "(best CULane dev F1 under the do-no-harm guard). Full validation tables, every tried modification and the rules: "
+            "`results/final_selection.md` and `results/val_table.md`."]
     return "\n".join(out)
 
 
@@ -110,7 +159,7 @@ def culane_table():
         r["m"] = method_name(r["method"])
     agg = _agg(rows, lambda r: (r["split"], r["m"]), ["f1", "precision", "recall"])
     n = {(r["split"], r["m"]): r["n_images"] for r in rows}
-    order = {"shadow_300": 0, "normal_300": 1, "shadow_full": 2, "normal_full": 3}
+    order = {"shadow_300": 0, "normal_300": 1, "csynth": 2, "shadow_dev": 3, "normal_dev": 4, "shadow_full": 5, "normal_full": 6}
     out = ["| Split | Method | Runs | Images | Precision | Recall | F1 (%) | ΔF1 vs raw |", "|---|---|---|---|---|---|---|---|"]
     for k in sorted(agg, key=lambda k: (order.get(k[0], 9), k[0], _rank(k[1]), k[1])):
         a = agg[k]
@@ -121,7 +170,10 @@ def culane_table():
     out.append("")
     out.append("UFLDv2 CULane ResNet-34, no TTA, Python CULane F1 (30-px lanes, IoU 0.5). Methods use estimated masks "
                "(eval/shadow_mask.py) at half resolution; the correction is upsampled and added to the full frame. "
-               "`*_300` = fixed 300-image subsets (seed 300); `*_full` = complete official category lists (S2 reference).")
+               "`*_300` = fixed 300-image subsets (seed 300); `*_full` = complete official category lists (S2 reference). "
+               "`*_silt` / `*_det_*` / `*_self` = SILT masks / joint-detector masks / the joint model's own mask. "
+               "`csynth` = our shadows on CULane normal frames with exact masks. `*_dev` = selection frames outside the test lists "
+               "(dev_* methods), used only to choose the real-image setting.")
     return "\n".join(out)
 
 
@@ -136,13 +188,14 @@ def yolop_table():
     n = {(r["split"], r["m"]): r["n_images"] for r in rows}
     out = ["| Split | Method | Runs | Images | Drivable mIoU (%) | Vehicle mAP@0.5 (%) | Recall@0.25 (%) | Missed-in-shadow (%) | Phantoms / 100 img |",
            "|---|---|---|---|---|---|---|---|---|"]
-    for k in sorted(agg, key=lambda k: (k[0] != "synth_test", k[0], _rank(k[1]), k[1])):
+    for k in sorted(agg, key=lambda k: (k[0] not in ("synth_test", "synth_test_hard"), k[0], _rank(k[1]), k[1])):
         a = agg[k]
         out.append(f"| {k[0]} | {k[1]} | {a['map50'][2]} | {n[k]} | {_fmt(a['drivable_miou'], 100)} | {_fmt(a['map50'], 100)} | "
                    f"{_fmt(a['recall_op'], 100)} | {_fmt(a['missed_in_shadow_rate'], 100)} | {_fmt(a['phantom_per100'], 1, 2)} |")
     out.append("")
     out.append("YOLOP End-to-end, vehicles = car/bus/truck/train. mAP at conf 0.001 / NMS 0.6; recall, missed and "
                "phantoms at conf 0.25 / NMS 0.45. `synth_test` = our synthetic test set (original = clean, shadowed = input); "
+               "`synth_test_hard` = hard-shadow test (extra setting added after the progress report); "
                "`val_clearday_1764` = all clear+daytime BDD100K val images (S2 reference).")
     return "\n".join(out)
 
@@ -214,7 +267,8 @@ def runtime_table():
     return "\n".join(out)
 
 
-TABLES = {"Image quality: synthetic test": image_table, "YOLOP: synthetic test": yolop_table,
+TABLES = {"Final models (round 2)": final_table, "Model selection (validation)": selection_table,
+          "Image quality: synthetic test (round 1, progress-report setting)": image_table, "YOLOP: synthetic test and hard test": yolop_table,
           "CULane lane F1": culane_table, "Ablations and robustness": ablation_table, "Runtime": runtime_table}
 
 
