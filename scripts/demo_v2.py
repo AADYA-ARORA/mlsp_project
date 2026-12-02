@@ -4,9 +4,10 @@
 2. Part 1, synthetic shadows on BDD100K test images ("Selected examples"): three panels
    (input with shadow | after our removal | ground truth) with the shadow outlined and zoomed insets,
    then a before/after wipe with YOLOP vehicle boxes. Selection rule (fixed, stated on screen and in
-   the deck notes): the 3 test images where YOLOP's shadow errors (missed vehicles in shadow + phantom
-   boxes) drop the most from input to our output (ties: larger PSNR_in gain), then the 2 images with the
-   largest PSNR_in gain among shadows covering >= 5% of the frame.
+   the deck notes): the 3 images (original or hard-shadow test; hard ones labelled as the extra setting) where
+   YOLOP's shadow errors (missed vehicles in shadow + phantom boxes) drop the most from input to our output
+   (ties: larger PSNR_in gain), then the 2 original-test images with the largest PSNR_in gain among shadows
+   covering >= 5% of the frame.
 3. Part 2, real CULane shadows: sequence driver_100_30frame/05251520_0434.MP4 (the test video with the
    most frames in the official shadow split; every 4th of its 180 frames, 1 s apart): input | our output
    with UFLDv2 lanes (green = matches ground truth, red = false), plus a heatmap of what the model changed.
@@ -35,7 +36,7 @@ from eval.run_yolop import gt_vehicles, stem_map  # noqa: E402
 
 FF = os.environ.get("FFMPEG", "/data/aarora24/miniconda3/envs/t2v/bin/ffmpeg")
 CUL = os.path.join(ROOT, "data", "raw", "culane")
-SYN = os.path.join(ROOT, "data", "raw", "osr_synth", "test")
+SYN_ROOT = os.path.join(ROOT, "data", "raw", "osr_synth")
 SEQ = "driver_100_30frame/05251520_0434.MP4"
 W, H, FPS = 1920, 1080, 24
 BG = (16, 18, 22)
@@ -120,13 +121,13 @@ def title_card(frames, label):
     frames += [c] * (4 * FPS)
 
 
-def per_image(tag):
-    p = os.path.join(ROOT, "results", "per_image", f"{tag}_test.csv")
+def per_image(tag, split="test"):
+    p = os.path.join(ROOT, "results", "per_image", f"{tag}_{split}.csv")
     return {r["stem"]: float(r["psnr_in"]) for r in csv.DictReader(open(p))}
 
 
-def yolop(method, stem, gt, mask):
-    o = np.load(os.path.join(ROOT, "runs", "yolop_pred", method, "synth_test", stem + ".npz"))
+def yolop(method, stem, gt, mask, split="test"):
+    o = np.load(os.path.join(ROOT, "runs", "yolop_pred", method, "synth_" + split, stem + ".npz"))
     det = o["det_op"]
     det = det[det[:, 4] >= 0.25] if len(det) else det
     r = D.per_image_shadow_errors(det[:, :4], det[:, 4], gt, mask)
@@ -134,20 +135,29 @@ def yolop(method, stem, gt, mask):
 
 
 def pick_examples(tag, n_yolop=3, n_psnr=2):
+    """YOLOP-fix examples come from the original and the hard test set (the hard ones are labelled as the extra
+    setting); PSNR-gain examples from the original test set only. One example per image."""
     labs = stem_map(os.path.join(ROOT, "data", "raw", "bdd100k", "dronefreak_BDD100K", "data", "labels", "100k", "val"), [".json"])
-    ours, base = per_image(tag), per_image("B0_s0")
     rows = []
-    for s in ours:
-        mask = np.asarray(Image.open(os.path.join(SYN, "mask", s + ".png"))) / 255.0
-        gt = gt_vehicles(labs[s], 0.5, 0.5)
-        r_in, d_in = yolop("shadowed", s, gt, mask)
-        r_out, d_out = yolop(tag, s, gt, mask)
-        e_in = r_in["missed_in_shadow"] + r_in["phantoms"]
-        e_out = r_out["missed_in_shadow"] + r_out["phantoms"]
-        rows.append(dict(stem=s, mask=mask, gt=gt, d_in=d_in, d_out=d_out, r_in=r_in, r_out=r_out,
-                         fix=e_in - e_out, gain=ours[s] - base[s], area=float((mask >= 0.5).mean())))
-    by_fix = sorted([r for r in rows if r["fix"] > 0], key=lambda r: (-r["fix"], -r["gain"]))[:n_yolop]
-    used = {r["stem"] for r in by_fix}
+    for split in ("test", "test_hard"):
+        if not os.path.exists(os.path.join(ROOT, "results", "per_image", f"{tag}_{split}.csv")):
+            continue
+        ours, base = per_image(tag, split), per_image("B0_s0", split)
+        for s in ours:
+            mask = np.asarray(Image.open(os.path.join(SYN_ROOT, split, "mask", s + ".png"))) / 255.0
+            gt = gt_vehicles(labs[s], 0.5, 0.5)
+            r_in, d_in = yolop("shadowed", s, gt, mask, split)
+            r_out, d_out = yolop(tag, s, gt, mask, split)
+            e_in = r_in["missed_in_shadow"] + r_in["phantoms"]
+            e_out = r_out["missed_in_shadow"] + r_out["phantoms"]
+            rows.append(dict(stem=s, split=split, mask=mask, gt=gt, d_in=d_in, d_out=d_out, r_in=r_in, r_out=r_out,
+                             fix=e_in - e_out, gain=ours[s] - base[s], area=float((mask >= 0.5).mean())))
+    by_fix, used = [], set()
+    for r in sorted([r for r in rows if r["fix"] > 0], key=lambda r: (-r["fix"], -r["gain"])):
+        if r["stem"] not in used and len(by_fix) < n_yolop:
+            by_fix.append(r)
+            used.add(r["stem"])
+    rows = [r for r in rows if r["split"] == "test"]
     by_gain = sorted([r for r in rows if r["area"] >= 0.05 and r["stem"] not in used], key=lambda r: -r["gain"])[:n_psnr]
     return by_fix + by_gain
 
@@ -162,8 +172,10 @@ def err_text(r):
 
 
 def synthetic_segment(frames, ex, tag, label, idx, n):
-    s, mask = ex["stem"], ex["mask"]
-    srcs = [os.path.join(SYN, "shadow", s + ".png"), os.path.join(ROOT, "runs", "outputs", tag, "test", s + ".png"),
+    s, mask, sp = ex["stem"], ex["mask"], ex["split"]
+    SYN = os.path.join(SYN_ROOT, sp)
+    hard = " · hard-shadow test (extra setting)" if sp == "test_hard" else ""
+    srcs = [os.path.join(SYN, "shadow", s + ".png"), os.path.join(ROOT, "runs", "outputs", tag, sp, s + ".png"),
             os.path.join(SYN, "clean", s + ".png")]
     full = [load(p) for p in srcs]
     caps = ["Input with shadow", "After our removal", "Ground truth"]
@@ -171,7 +183,7 @@ def synthetic_segment(frames, ex, tag, label, idx, n):
     pw, ph = 608, 342
     c = canvas()
     d = ImageDraw.Draw(c)
-    text(d, (40, 28), f"Synthetic shadows on real BDD100K roads · Selected example {idx}/{n}", 40)
+    text(d, (40, 28), f"Synthetic shadows on BDD100K · Selected example {idx}/{n}{hard}", 40 if not hard else 34)
     text(d, (40, 82), f"model: {label} · yellow = shadow outline (the mask our model is given) · bottom row = zoom on the shadow",
          28, (190, 190, 190), False)
     x0, y0, x1, y1 = bbox(mask)
@@ -197,7 +209,7 @@ def synthetic_segment(frames, ex, tag, label, idx, n):
         xs = int(bw * (0.08 + 0.84 * pos)) if t < 0.8 else bw // 2
         c = canvas()
         d = ImageDraw.Draw(c)
-        text(d, (40, 28), f"Before / after wipe with YOLOP vehicle detection · Selected example {idx}/{n}", 40)
+        text(d, (40, 28), f"Before / after wipe, YOLOP vehicles · Selected example {idx}/{n}{hard}", 40 if not hard else 34)
         frame = Image.new("RGB", (bw, bh))
         frame.paste(b.crop((0, 0, xs, bh)), (0, 0))
         frame.paste(a.crop((xs, 0, bw, bh)), (xs, 0))
@@ -301,7 +313,7 @@ def main():
     cul = culane_segment(frames, a.culane_tag, a.label, a.mask_kind)
     marks["end"] = len(frames)
     end_card(frames, a.label, cul)
-    print("examples:", [(e["stem"], e["fix"], round(e["gain"], 2)) for e in exs])
+    print("examples:", [(e["stem"], e["split"], e["fix"], round(e["gain"], 2)) for e in exs])
     print("culane sequence F1:", cul, "frames", len(frames), "seconds", len(frames) / FPS)
     tmp = os.path.join(ROOT, "runs", "demo_frames_v2")
     os.makedirs(tmp, exist_ok=True)
