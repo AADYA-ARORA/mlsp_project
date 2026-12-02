@@ -96,8 +96,9 @@ def image_table():
         out += ["", "Paired bootstrap (1,000 resamples over test images; learned models averaged over seeds per image):", "",
                 "| Comparison | Metric | Mean difference | 95% CI | Fraction of resamples <= 0 |", "|---|---|---|---|---|"]
         for r in bs:
-            out.append(f"| {r['a']} − {r['b']} | {r['metric']} | {float(r['mean_diff']):+.3f} | "
-                       f"[{float(r['ci_lo']):+.3f}, {float(r['ci_hi']):+.3f}] | {float(r['p_le_0']):.3f} |")
+            dd = 4 if r["metric"].startswith("ssim") else 3
+            out.append(f"| {r['a']} − {r['b']} | {r['metric']} | {float(r['mean_diff']):+.{dd}f} | "
+                       f"[{float(r['ci_lo']):+.{dd}f}, {float(r['ci_hi']):+.{dd}f}] | {float(r['p_le_0']):.3f} |")
     return "\n".join(out)
 
 

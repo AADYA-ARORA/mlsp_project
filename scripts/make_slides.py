@@ -568,7 +568,8 @@ def build(d):
     k.title(s, "B3 · Paired bootstrap over test images")
     rr = [["Comparison", "Metric", "Mean difference", "95% CI", "Resamples ≤ 0"]]
     for r in read("bootstrap.csv"):
-        rr.append([f"{r['a']} − {r['b']}", r["metric"], f"{float(r['mean_diff']):+.3f}", f"[{float(r['ci_lo']):+.3f}, {float(r['ci_hi']):+.3f}]",
+        dd = 4 if r["metric"].startswith("ssim") else 3
+        rr.append([f"{r['a']} − {r['b']}", r["metric"], f"{float(r['mean_diff']):+.{dd}f}", f"[{float(r['ci_lo']):+.{dd}f}, {float(r['ci_hi']):+.{dd}f}]",
                    f"{float(r['p_le_0']):.3f}"])
     k.table(s, 0.55, 1.5, 12.2, rr, col_w=[2.6, 2.0, 2.4, 3.2, 2.0], size=15)
     k.text(s, 0.55, 6.3, 12.2, 0.8, "1,000 resamples of the test images; learned models are averaged over their 3 seeds per image first.", size=14, color=INK2)
