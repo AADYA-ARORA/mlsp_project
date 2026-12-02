@@ -43,6 +43,7 @@ def main():
     ap.add_argument("--split", required=True)
     ap.add_argument("--method", default="raw")
     ap.add_argument("--img_root", default=CULANE)
+    ap.add_argument("--img_ext", default="jpg", help="png for method outputs from eval/culane_apply.py")
     ap.add_argument("--device", default="cuda")
     ap.add_argument("--limit", type=int, default=0, help="smoke test: first N images")
     ap.add_argument("--csv", default=os.path.join(ROOT, "results", "culane_f1.csv"))
@@ -60,7 +61,7 @@ def main():
             if model is None:
                 from eval.ufld_wrapper import UFLDv2, write_lines
                 model = UFLDv2(device=a.device)
-            img = np.array(Image.open(os.path.join(a.img_root, n)).convert("RGB"))
+            img = np.array(Image.open(os.path.join(a.img_root, n[:-3] + a.img_ext)).convert("RGB"))
             write_lines(model(img), pf + ".tmp")
             os.replace(pf + ".tmp", pf)
         pred = L.read_culane_lines(pf)

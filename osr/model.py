@@ -1,0 +1,125 @@
+"""OSR U-Net with windowed Fourier blocks (A3) and its ablations (A1 spatial only, A2 amplitude only).
+
+Block = spatial branch (two 3x3 convs) || frequency branch, concatenated, mixed by a 1x1 conv,
+added back as a residual. Frequency branch: split the feature map into non-overlapping
+win x win windows (zero padding at the border; win=0 means one global window), rfft2 per channel,
+F' = F * exp(f_A + i g_P), where f_A and g_P are small 1x1-conv nets on [log(1+|F|), mask mean of
+the window], bounded to +-3 and +-pi/4 by tanh, with zero-initialised last layers (identity at
+start); then irfft2. Input = RGB + mask (4 channels); output = RGB correction added to the input.
+"""
+import math
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+AMP_BOUND = 3.0
+PHASE_BOUND = math.pi / 4
+HIDDEN_MULT = 1.5
+# Widths chosen so A1/A2 match A3's ~1.85M parameters (A1, A2 have no f_A / g_P nets to pay for).
+VARIANTS = {"A3": ("full", (24, 48, 96, 192)), "A2": ("amp", (25, 50, 100, 200)), "A1": ("spatial", (27, 54, 108, 216))}
+
+
+def _zero(m):
+    nn.init.zeros_(m.weight)
+    nn.init.zeros_(m.bias)
+    return m
+
+
+class FreqBranch(nn.Module):
+    def __init__(self, c, win=32, hidden=None, phase=True):
+        super().__init__()
+        hidden = hidden or int(round(HIDDEN_MULT * c))
+        self.win, self.phase = win, phase
+        self.f_a = nn.Sequential(nn.Conv2d(c + 1, hidden, 1), nn.GELU(), _zero(nn.Conv2d(hidden, c, 1)))
+        self.g_p = nn.Sequential(nn.Conv2d(c + 1, hidden, 1), nn.GELU(), _zero(nn.Conv2d(hidden, c, 1))) if phase else None
+
+    def forward(self, x, m):
+        B, C, H, W = x.shape
+        win_h, win_w = (self.win, self.win) if self.win else (H, W)
+        ph, pw = (-H) % win_h, (-W) % win_w
+        x = F.pad(x, (0, pw, 0, ph))
+        m = F.pad(m, (0, pw, 0, ph))
+        nh, nw = x.shape[2] // win_h, x.shape[3] // win_w
+        # (B, C, nh, wh, nw, ww) -> (B*nh*nw, C, wh, ww)
+        xw = x.view(B, C, nh, win_h, nw, win_w).permute(0, 2, 4, 1, 3, 5).reshape(-1, C, win_h, win_w)
+        mw = F.adaptive_avg_pool2d(m, (nh, nw)).permute(0, 2, 3, 1).reshape(-1, 1, 1, 1)
+        Fx = torch.fft.rfft2(xw.float(), norm="ortho")
+        feat = torch.cat([torch.log1p(Fx.abs()), mw.expand(-1, 1, *Fx.shape[-2:])], 1)
+        a = AMP_BOUND * torch.tanh(self.f_a(feat))
+        if self.g_p is not None:
+            p = PHASE_BOUND * torch.tanh(self.g_p(feat))
+            Fx = Fx * torch.polar(torch.exp(a), p)
+        else:
+            Fx = Fx * torch.exp(a)
+        y = torch.fft.irfft2(Fx, s=(win_h, win_w), norm="ortho").to(x.dtype)
+        y = y.view(B, nh, nw, C, win_h, win_w).permute(0, 3, 1, 4, 2, 5).reshape(B, C, nh * win_h, nw * win_w)
+        return y[:, :, :H, :W]
+
+
+class Block(nn.Module):
+    def __init__(self, c, mode="full", win=32):
+        super().__init__()
+        self.spatial = nn.Sequential(nn.Conv2d(c, c, 3, padding=1), nn.GELU(), nn.Conv2d(c, c, 3, padding=1))
+        self.freq = None if mode == "spatial" else FreqBranch(c, win, phase=(mode == "full"))
+        self.mix = nn.Conv2d(c if self.freq is None else 2 * c, c, 1)
+
+    def forward(self, x, m):
+        s = self.spatial(x)
+        if self.freq is not None:
+            s = torch.cat([s, self.freq(x, F.interpolate(m, size=x.shape[2:], mode="bilinear", align_corners=False))], 1)
+        return x + self.mix(F.gelu(s))
+
+
+class OSRNet(nn.Module):
+    """mode: 'full' (A3), 'amp' (A2, g_P = 0), 'spatial' (A1). widths: encoder (c1, c2, c3), bottleneck c4."""
+
+    def __init__(self, mode="full", win=32, widths=(24, 48, 96, 192), blocks=(1, 1, 1, 1)):
+        super().__init__()
+        c1, c2, c3, c4 = widths
+        self.inc = nn.Conv2d(4, c1, 3, padding=1)
+        self.e1 = nn.ModuleList([Block(c1, mode, win) for _ in range(blocks[0])])
+        self.d1 = nn.Conv2d(c1, c2, 3, stride=2, padding=1)
+        self.e2 = nn.ModuleList([Block(c2, mode, win) for _ in range(blocks[1])])
+        self.d2 = nn.Conv2d(c2, c3, 3, stride=2, padding=1)
+        self.e3 = nn.ModuleList([Block(c3, mode, win) for _ in range(blocks[2])])
+        self.d3 = nn.Conv2d(c3, c4, 3, stride=2, padding=1)
+        self.b = nn.ModuleList([Block(c4, mode, win) for _ in range(blocks[3])])
+        self.u3 = nn.Conv2d(c4 + c3, c3, 1)
+        self.x3 = nn.ModuleList([Block(c3, mode, win) for _ in range(blocks[2])])
+        self.u2 = nn.Conv2d(c3 + c2, c2, 1)
+        self.x2 = nn.ModuleList([Block(c2, mode, win) for _ in range(blocks[1])])
+        self.u1 = nn.Conv2d(c2 + c1, c1, 1)
+        self.x1 = nn.ModuleList([Block(c1, mode, win) for _ in range(blocks[0])])
+        self.out = nn.Conv2d(c1, 3, 3, padding=1)
+
+    @staticmethod
+    def _run(blocks, x, m):
+        for b in blocks:
+            x = b(x, m)
+        return x
+
+    @staticmethod
+    def _up(x, skip, conv):
+        x = F.interpolate(x, size=skip.shape[2:], mode="bilinear", align_corners=False)
+        return conv(torch.cat([x, skip], 1))
+
+    def forward(self, img, mask):
+        """img (B, 3, H, W) in [0, 1], mask (B, 1, H, W) in [0, 1] -> (B, 3, H, W)."""
+        x1 = self._run(self.e1, self.inc(torch.cat([img, mask], 1)), mask)
+        x2 = self._run(self.e2, self.d1(x1), mask)
+        x3 = self._run(self.e3, self.d2(x2), mask)
+        x4 = self._run(self.b, self.d3(x3), mask)
+        y = self._run(self.x3, self._up(x4, x3, self.u3), mask)
+        y = self._run(self.x2, self._up(y, x2, self.u2), mask)
+        y = self._run(self.x1, self._up(y, x1, self.u1), mask)
+        return img + self.out(y)
+
+
+def build(variant, win=32):
+    mode, widths = VARIANTS[variant]
+    return OSRNet(mode, win, widths)
+
+
+def n_params(m):
+    return sum(p.numel() for p in m.parameters())

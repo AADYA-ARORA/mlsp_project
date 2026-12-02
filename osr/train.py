@@ -1,0 +1,126 @@
+"""Train one OSR variant. Resumable (runs/<name>/last.pt), idempotent (skips runs with DONE).
+
+Usage: python -m osr.train configs/<name>.yaml
+Config keys: name, variant (A1/A2/A3), win (32; 0 = global), lr, seed, iters (4800), batch (8),
+weight_decay (1e-4), train_types (null = all 3), val_types (null = all 3).
+At the end: final val metrics -> results/<name>.json and a row in results/train_runs.csv.
+"""
+import csv
+import json
+import os
+import random
+import sys
+import time
+
+import numpy as np
+import torch
+import yaml
+
+from eval.image_metrics import all_metrics
+from osr.data import CropBank, full_split
+from osr.losses import osr_loss
+from osr.model import build, n_params
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+DEFAULTS = dict(win=32, iters=4800, batch=8, weight_decay=1e-4, train_types=None, val_types=None, ckpt_every=500)
+RUN_FIELDS = ["name", "variant", "win", "lr", "seed", "iters", "train_types", "params", "val_n",
+              "val_psnr_in", "val_psnr_all", "val_ssim_in", "val_rmse_in", "minutes"]
+
+
+@torch.no_grad()
+def predict(net, shadow, mask, device):
+    x = torch.from_numpy(shadow.transpose(2, 0, 1)).float()[None].to(device)
+    m = torch.from_numpy(mask).float()[None, None].to(device)
+    return net(x, m).clamp(0, 1)[0].permute(1, 2, 0).cpu().numpy().astype(np.float64)
+
+
+def evaluate(net, items, device):
+    net.eval()
+    rows = [all_metrics(predict(net, s, m, device), c, m) for _, s, m, c in items]
+    net.train()
+    return {k: float(np.nanmean([r[k] for r in rows])) for k in rows[0]}
+
+
+def save_atomic(obj, path):
+    torch.save(obj, path + ".tmp")
+    os.replace(path + ".tmp", path)
+
+
+def upsert_csv(path, row, fields, key="name"):
+    rows = []
+    if os.path.exists(path):
+        rows = [r for r in csv.DictReader(open(path)) if r[key] != str(row[key])]
+    rows.append({k: row.get(k, "") for k in fields})
+    with open(path + ".tmp", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(path + ".tmp", path)
+
+
+def main():
+    cfg = dict(DEFAULTS)
+    cfg.update(yaml.safe_load(open(sys.argv[1])))
+    for kv in sys.argv[2:]:  # overrides key=value (smoke tests)
+        k, v = kv.split("=", 1)
+        cfg[k] = yaml.safe_load(v)
+    run = os.path.join(ROOT, "runs", cfg["name"])
+    os.makedirs(run, exist_ok=True)
+    if os.path.exists(os.path.join(run, "DONE")):
+        print("DONE exists, skipping", cfg["name"])
+        return
+    open(os.path.join(run, "RUNNING"), "w").write(time.strftime("%F %T"))
+    device = "cuda"
+    torch.backends.cuda.matmul.allow_tf32 = True
+    torch.backends.cudnn.allow_tf32 = True
+    random.seed(cfg["seed"]); np.random.seed(cfg["seed"]); torch.manual_seed(cfg["seed"])
+
+    net = build(cfg["variant"], cfg["win"]).to(device)
+    opt = torch.optim.AdamW(net.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg["iters"])
+    gen = torch.Generator().manual_seed(cfg["seed"])
+    step, t_spent = 0, 0.0
+    last = os.path.join(run, "last.pt")
+    if os.path.exists(last):
+        ck = torch.load(last, map_location=device, weights_only=False)
+        net.load_state_dict(ck["model"]); opt.load_state_dict(ck["opt"]); sched.load_state_dict(ck["sched"])
+        step, t_spent = ck["step"], ck.get("t_spent", 0.0)
+        gen.set_state(ck["gen"]); torch.set_rng_state(ck["torch_rng"]); torch.cuda.set_rng_state(ck["cuda_rng"])
+        print(f"resumed at step {step}")
+    print(f"{cfg['name']}: {cfg['variant']} params {n_params(net)} cfg {cfg}", flush=True)
+
+    bank = CropBank(device, cfg["train_types"])
+    print("train crops", bank.n, flush=True)
+    t0 = time.time()
+    while step < cfg["iters"]:
+        x, m, c = bank.batch(gen, cfg["batch"])
+        loss, parts = osr_loss(net(x, m), c)
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        opt.step(); sched.step(); step += 1
+        if step % 100 == 0:
+            print(f"step {step} loss {loss.item():.4f} " + " ".join(f"{k} {v:.4f}" for k, v in parts.items()), flush=True)
+        if step % cfg["ckpt_every"] == 0 or step == cfg["iters"]:
+            save_atomic(dict(model=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(), step=step,
+                             gen=gen.get_state(), torch_rng=torch.get_rng_state(), cuda_rng=torch.cuda.get_rng_state(),
+                             t_spent=t_spent + time.time() - t0, cfg=cfg), last)
+    minutes = (t_spent + time.time() - t0) / 60
+
+    val = evaluate(net, full_split("val", cfg["val_types"]), device)
+    res = dict(cfg, params=n_params(net), val=val, minutes=round(minutes, 2), steps=step)
+    os.makedirs(os.path.join(ROOT, "results", "runs"), exist_ok=True)
+    with open(os.path.join(ROOT, "results", "runs", cfg["name"] + ".json"), "w") as f:
+        json.dump(res, f, indent=1)
+    upsert_csv(os.path.join(ROOT, "results", "train_runs.csv"),
+               dict(name=cfg["name"], variant=cfg["variant"], win=cfg["win"], lr=cfg["lr"], seed=cfg["seed"],
+                    iters=step, train_types="+".join(cfg["train_types"] or ["all"]), params=n_params(net),
+                    val_n=len(full_split("val", cfg["val_types"])), val_psnr_in=round(val["psnr_in"], 4),
+                    val_psnr_all=round(val["psnr_all"], 4), val_ssim_in=round(val["ssim_in"], 5),
+                    val_rmse_in=round(val["rmse_in"], 4), minutes=round(minutes, 2)), RUN_FIELDS)
+    open(os.path.join(run, "DONE"), "w").write(time.strftime("%F %T"))
+    os.remove(os.path.join(run, "RUNNING"))
+    print("val", val)
+
+
+if __name__ == "__main__":
+    main()

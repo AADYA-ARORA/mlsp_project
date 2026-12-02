@@ -1,0 +1,1 @@
+name,variant,win,lr,seed,iters,train_types,params,val_n,val_psnr_in,val_psnr_all,val_ssim_in,val_rmse_in,minutes

@@ -8,8 +8,8 @@ Fixed choices (logged in PROGRESS.md before results):
 - inside = M >= 0.5; the reference "road just outside" is a ring from dilating the inside
   region by RING_PX = 15 px, minus the dilated-by-3 region (to skip the soft penumbra).
 - B1: per-channel gain g_c = mean_ring_c / mean_inside_c, applied as I * (1 + M (g - 1)).
-- B2: crop the inside bounding box; take a same-size reference patch from the
-  candidate shift with the least shadow overlap; swap the low-frequency amplitude
+- B2: crop the inside bounding box; take a same-size reference patch beside it (see
+  _reference_patch); use the spectrum of the shadow pixels vs the reference's lit pixels; swap the low-frequency amplitude
   (centred square band of half-size beta * min(h, w)) of the crop's FFT with the
   reference's, keep the crop's phase; blend back with the soft mask. beta is tuned on val.
 """
@@ -64,16 +64,18 @@ def _bbox(inside):
 
 
 def _reference_patch(inside, y0, y1, x0, x1):
-    """Same-size box with the least shadow overlap among shifts of the bbox, nearest first."""
+    """Same-size box beside the shadow: < 5% shadow overlap, smallest vertical shift first (same rows
+    = same road depth), then nearest horizontally. (Changed on val from 'least overlap anywhere',
+    which often picked sky or buildings: val PSNR_in 16.7 -> 19.7 dB on 60 val images.)"""
     H, W = inside.shape
     h, w = y1 - y0, x1 - x0
     best, best_key = None, None
-    for dy in range(-H, H + 1, max(1, h // 2)):
-        for dx in range(-W, W + 1, max(1, w // 2)):
+    for dy in range(-H, H + 1, max(1, h // 4)):
+        for dx in range(-W, W + 1, max(1, w // 4)):
             ya, xa = y0 + dy, x0 + dx
             if ya < 0 or xa < 0 or ya + h > H or xa + w > W or (dy == 0 and dx == 0):
                 continue
-            key = (inside[ya:ya + h, xa:xa + w].mean(), abs(dy) + abs(dx))
+            key = (inside[ya:ya + h, xa:xa + w].mean() > 0.05, abs(dy), abs(dx))
             if best_key is None or key < best_key:
                 best, best_key = (ya, xa), key
     return best
@@ -94,8 +96,13 @@ def b2_fda(img, mask, beta=0.05):
     ya, xa = ref
     src = lin[y0:y1, x0:x1]
     tgt = lin[ya:ya + h, xa:xa + w]
-    Fs = np.fft.fftshift(np.fft.fft2(src, axes=(0, 1)), axes=(0, 1))
-    Ft = np.fft.fftshift(np.fft.fft2(tgt, axes=(0, 1)), axes=(0, 1))
+    # spectra of the shadow pixels only / the lit pixels only (the rest of each box is filled with
+    # that region's mean), so the swapped DC is "shadowed road" -> "lit road", not a mixture.
+    s_in, t_lit = inside[y0:y1, x0:x1], ~inside[ya:ya + h, xa:xa + w]
+    srcf = np.where(s_in[..., None], src, src[s_in].mean(0))
+    tgtf = np.where(t_lit[..., None], tgt, tgt[t_lit].mean(0)) if t_lit.any() else tgt
+    Fs = np.fft.fftshift(np.fft.fft2(srcf, axes=(0, 1)), axes=(0, 1))
+    Ft = np.fft.fftshift(np.fft.fft2(tgtf, axes=(0, 1)), axes=(0, 1))
     amp, pha = np.abs(Fs), np.angle(Fs)
     b = max(1, int(np.floor(beta * min(h, w))))
     cy, cx = h // 2, w // 2

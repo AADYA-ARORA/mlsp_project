@@ -1,0 +1,4 @@
+method,seed,split,mask_mode,types,n_images,psnr_all,psnr_in,psnr_out,ssim_all,ssim_in,ssim_out,rmse_all,rmse_in,rmse_out,ms_per_img
+B0,0,val,exact,all,194,33.56291,19.56699,50.20844,0.99042,0.85691,0.99767,6.34591,28.80588,0.93902,2.21
+B1,0,val,exact,all,194,43.53482,30.26803,55.98284,0.99706,0.96108,0.999,2.47095,10.3576,0.64399,169.15
+B0,0,test,exact,all,288,33.34488,19.69702,50.07326,0.99002,0.86107,0.99775,6.58837,28.56755,0.94127,1.87

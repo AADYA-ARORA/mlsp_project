@@ -1,0 +1,6 @@
+name: smoke
+variant: A3
+lr: 2.0e-4
+seed: 0
+iters: 50
+val_types: [pole]
