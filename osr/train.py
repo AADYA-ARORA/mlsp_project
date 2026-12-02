@@ -1,7 +1,7 @@
 """Train one OSR variant. Resumable (runs/<name>/last.pt), idempotent (skips runs with DONE).
 
 Usage: python -m osr.train configs/<name>.yaml
-Config keys: name, variant (A1/A2/A3), win (32; 0 = global), lr, seed, iters (4800), batch (8),
+Config keys: name, variant (A1/A2/A3), win (32; 0 = global), overlap (False), lr, seed, iters (4800), batch (8),
 weight_decay (1e-4), train_types (null = all 3), val_types (null = all 3).
 At the end: final val metrics -> results/<name>.json and a row in results/train_runs.csv.
 """
@@ -22,7 +22,7 @@ from osr.losses import osr_loss
 from osr.model import build, n_params
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-DEFAULTS = dict(win=32, iters=4800, batch=8, weight_decay=1e-4, train_types=None, val_types=None, ckpt_every=500)
+DEFAULTS = dict(win=32, overlap=False, iters=4800, batch=8, weight_decay=1e-4, train_types=None, val_types=None, ckpt_every=500)
 RUN_FIELDS = ["name", "variant", "win", "lr", "seed", "iters", "train_types", "params", "val_n",
               "val_psnr_in", "val_psnr_all", "val_ssim_in", "val_rmse_in", "minutes"]
 
@@ -75,7 +75,7 @@ def main():
     torch.backends.cudnn.allow_tf32 = True
     random.seed(cfg["seed"]); np.random.seed(cfg["seed"]); torch.manual_seed(cfg["seed"])
 
-    net = build(cfg["variant"], cfg["win"]).to(device)
+    net = build(cfg["variant"], cfg["win"], cfg["overlap"]).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg["iters"])
     gen = torch.Generator().manual_seed(cfg["seed"])

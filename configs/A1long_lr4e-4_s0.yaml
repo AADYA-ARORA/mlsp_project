@@ -1,0 +1,5 @@
+name: A1long_lr4e-4_s0
+variant: A1
+lr: 4.0e-4
+seed: 0
+iters: 20000

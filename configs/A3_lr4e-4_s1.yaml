@@ -1,0 +1,5 @@
+name: A3_lr4e-4_s1
+variant: A3
+lr: 4.0e-4
+seed: 1
+iters: 4800

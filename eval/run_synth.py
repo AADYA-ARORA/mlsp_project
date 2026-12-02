@@ -54,7 +54,7 @@ def load_method(a, device):
     if a.method == "ckpt":
         from osr.model import build
         ck = torch.load(a.ckpt, map_location=device, weights_only=False)
-        net = build(ck["cfg"]["variant"], ck["cfg"]["win"]).to(device).eval()
+        net = build(ck["cfg"]["variant"], ck["cfg"]["win"], ck["cfg"].get("overlap", False)).to(device).eval()
         net.load_state_dict(ck["model"])
 
         @torch.no_grad()

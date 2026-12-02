@@ -1,0 +1,7 @@
+name: A3notree_lr4e-4_s0
+variant: A3
+lr: 4.0e-4
+seed: 0
+iters: 4800
+train_types: [vehicle,pole]
+val_types: [vehicle,pole]
