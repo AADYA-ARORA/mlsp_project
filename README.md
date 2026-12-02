@@ -15,8 +15,8 @@ Hard shadows on the road confuse perception models: a dark tree canopy can look 
 ## Method
 
 ### Data
-- **BDD100K val:** the 1,764 images labelled clear + daytime, minus 71 images with too little visible road or no valid place to put a shadow, leaving **1,693**.
-- **Split by image:** ~1,208 train (4 random 192×192 crops each, cut after splitting), ~195 val, ~290 test, all at 640×360. The split files and seeds are fixed and committed under `data/splits/`.
+- **BDD100K val:** the 1,764 images labelled clear + daytime, minus images with too little visible road (drivable area < 1% of the frame) or no valid place to put a shadow. The original proposal removed 71 (leaving 1,693); our regenerated build with the same rule removes 84, leaving **1,680**.
+- **Split by image:** 1,198 train (4 random 192×192 crops each, cut after splitting), 194 val, 288 test, all at 640×360. The split files and seeds are fixed and committed under `data/splits/` (`manifest.json` has the regenerated counts).
 - **Synthetic shadows** in linear RGB: `I_c' = I_c · (1 − M(1 − k_c))`, where M is a soft mask in [0,1], k ∈ [0.3, 0.6] and the blue channel gets up to +0.1 (skylight). Three shadow types: tree canopy, vehicle, pole/overpass, placed near the road. The target is the unmodified image.
 - **Real shadows:** 300 images each from CULane's official **shadow** and **normal** test splits, drawn with a fixed seed (`data/splits/culane_{shadow,normal}_300.txt`). The normal split is the do-no-harm control.
 
@@ -40,7 +40,9 @@ Hard shadows on the road confuse perception models: a dark tree canopy can look 
 ### Metrics
 - **Image quality (synthetic test):** PSNR, SSIM, RMSE; overall, inside the shadow and outside it. Learned models are reported as mean ± std over 3 seeds, with paired bootstrap 95% CIs (1,000 resamples) for the key comparisons.
 - **YOLOP (synthetic test):** drivable-area mIoU, vehicle mAP@0.5, missed-in-shadow (unmatched GT vehicles with > 50% of the box in shadow) and phantom rate (detections per 100 images with IoU < 0.3 to every GT vehicle and > 50% of the box in shadow), on original, shadowed and every method's output.
-- **CULane (UFLDv2, estimated masks):** standard lane F1 (30-px lanes, IoU 0.5), raw vs every method, shadow and normal splits.
+- **CULane (UFLDv2, estimated masks):** standard lane F1 (30-px lanes, IoU 0.5), raw vs every method, shadow and normal splits. Masks come from a brightness rule (`eval/shadow_mask.py`); methods run at half resolution and their correction is upsampled onto the full frame.
+- **Controlled CULane test (exact masks):** our renderer applied to the CULane normal subset (road = area between the outer ground-truth lanes), so that mask quality and removal quality can be told apart.
+- **Ablations:** window size (16 / 32 / 64 / global), 50%-overlap windows, 20k-iteration training, mask perturbations (erode / dilate / noisy / estimated), held-out shadow type, runtime.
 
 ---
 
@@ -146,7 +148,7 @@ YOLOP End-to-end, vehicles = car/bus/truck/train. mAP at conf 0.001 / NMS 0.6; r
 | csynth | shadowed | 1 | 300 | 0.918 | 0.919 | 91.82 | -0.79 |
 | csynth | raw | 1 | 300 | 0.926 | 0.927 | 92.61 |  |
 | csynth | csyn_A1 | 3 | 300 | 0.923 ± 0.001 | 0.924 ± 0.001 | 92.35 ± 0.06 | -0.26 |
-| csynth | csyn_A2 | 2 | 300 | 0.925 ± 0.001 | 0.926 ± 0.001 | 92.56 ± 0.07 | -0.05 |
+| csynth | csyn_A2 | 3 | 300 | 0.924 ± 0.002 | 0.925 ± 0.002 | 92.48 ± 0.15 | -0.13 |
 | csynth | csyn_A3 | 3 | 300 | 0.924 ± 0.001 | 0.925 ± 0.001 | 92.48 ± 0.06 | -0.13 |
 | csynth | csyn_B1 | 1 | 300 | 0.921 | 0.920 | 92.01 | -0.60 |
 | csynth | csyn_B2 | 1 | 300 | 0.912 | 0.911 | 91.12 | -1.50 |
@@ -249,19 +251,63 @@ Unit tests:
 $PY -m pytest -q tests
 ```
 
-Regenerate the results tables in this README:
+1. Dataset (filter, split, render; the split in `data/splits/` is fixed and is reused if present):
 ```
-$PY scripts/make_tables.py
+$PY data/verify_bdd.py --open_n 300
+$PY data/build_dataset.py --workers 16
 ```
 
-UFLDv2 lane F1 on raw CULane (writes `results/culane_f1.csv`):
+2. Step-2 oracle analysis (val):
+```
+$PY -m osr.oracle
+```
+
+3. Training (one YAML per run in `configs/`; resumable from `runs/<name>/last.pt`, skipped if `runs/<name>/DONE` exists):
+```
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/train.sh configs/A3_lr4e-4_s0.yaml
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/queue.sh configs/a.yaml configs/b.yaml   # several runs in a row
+```
+
+4. Baseline B2 band size on val, then full test evaluation of one method (image quality + YOLOP + CULane):
+```
+for b in 0.0 0.01 0.02 0.05 0.1; do $PY -m eval.run_synth --method B2 --beta $b --tag B2_b$b --split val --device cpu; done
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_method.sh B1 0 B1
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_method.sh B2 0 B2 0.0
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_method.sh B3 0 B3
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_method.sh A3 0 ckpt runs/A3_lr4e-4_s0/last.pt
+```
+
+5. Robustness and controlled tests:
+```
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/run_robustness.sh A3 0 ckpt runs/A3_lr4e-4_s0/last.pt   # mask perturbations
+$PY -m eval.culane_synth                                                                          # our shadows on CULane normal frames
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_culane_synth.sh ref
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_culane_synth.sh A3 0 ckpt runs/A3_lr4e-4_s0/last.pt
+CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_s13.sh A3 0 ckpt runs/A3_lr4e-4_s0/last.pt           # mask minus YOLOP vehicles
+$PY -m eval.mask_stats
+```
+All remaining evaluations (seeds, ablations, held-out types) run from one idempotent queue:
+```
+CUDA_VISIBLE_DEVICES=<gpu> $PY scripts/eval_queue.py --lane 0 --lanes 1
+```
+
+6. Statistics, runtime, tables, figures, demo, slides:
+```
+$PY -m eval.run_bootstrap
+CUDA_VISIBLE_DEVICES=<gpu> $PY scripts/runtime.py --beta 0.0 --ckpts A1=runs/A1_lr4e-4_s0/last.pt,A2=runs/A2_lr4e-4_s0/last.pt,A3=runs/A3_lr4e-4_s0/last.pt
+$PY scripts/make_tables.py
+$PY scripts/figures.py
+$PY -m eval.run_culane --list data/lists/demo_seq.txt --split demo_seq --method raw
+$PY -m eval.culane_apply --list data/lists/demo_seq.txt --method ckpt --ckpt runs/A3_lr4e-4_s0/last.pt --tag A3_s0
+$PY -m eval.run_culane --list data/lists/demo_seq.txt --split demo_seq --method A3_s0 --img_root runs/culane_out/A3_s0 --img_ext png
+$PY scripts/demo.py
+$PY scripts/make_slides_kit.py
+$PY scripts/make_slides.py      # results/slides/OSR_final.pptx + .pdf (PDF needs LibreOffice)
+```
+
+Reference checks (S2): UFLDv2 on raw CULane and YOLOP on the original clear-day val images:
 ```
 CUDA_VISIBLE_DEVICES=<gpu> $PY -m eval.run_culane --list data/raw/culane/list/test_split/test3_shadow.txt --split shadow_full --method raw
 CUDA_VISIBLE_DEVICES=<gpu> $PY -m eval.run_culane --list data/raw/culane/list/test_split/test0_normal.txt --split normal_full --method raw
-```
-
-BDD100K check and YOLOP on the original clear+daytime val images (writes `results/yolop.csv`):
-```
-$PY data/verify_bdd.py --open_n 300
 CUDA_VISIBLE_DEVICES=<gpu> $PY -m eval.run_yolop --stems data/lists/bdd_val_clearday_1764.txt --images data/raw/bdd100k/dronefreak_BDD100K/data/images_100k/100k/val --method original --split val_clearday_1764
 ```
