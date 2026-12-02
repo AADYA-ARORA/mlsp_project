@@ -1,0 +1,9 @@
+name: R2v12c_A2_50k_lr4e-4_s0
+variant: A2
+lr: 4.0e-4
+seed: 0
+iters: 50000
+val_every: 5000
+data: v1+v2
+clip: 1.0
+warmup: 1000
