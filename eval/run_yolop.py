@@ -66,7 +66,7 @@ def load_mask(masks, stem):
     return np.array(Image.open(p).convert("L"), dtype=np.float64) / 255.0
 
 
-def upsert(path, row, keys=("method", "split")):
+def _upsert(path, row, keys=("method", "split")):
     rows = []
     if os.path.exists(path):
         with open(path) as f:
@@ -78,6 +78,11 @@ def upsert(path, row, keys=("method", "split")):
         w.writeheader()
         w.writerows(rows)
     os.replace(path + ".tmp", path)
+
+
+def upsert(*a, **k):
+    from eval.io_retry import retry
+    return retry(lambda: _upsert(*a, **k))
 
 
 def main():

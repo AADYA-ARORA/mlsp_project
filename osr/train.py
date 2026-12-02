@@ -56,6 +56,18 @@ def save_atomic(obj, path):
     os.replace(path + ".tmp", path)
 
 
+def retry(fn, tries=60, wait=30):
+    """/data (results/) is a shared, nearly full disk: retry writes that fail with ENOSPC for up to 30 min."""
+    for i in range(tries):
+        try:
+            return fn()
+        except OSError as e:
+            if e.errno != 28 or i == tries - 1:
+                raise
+            print("disk full, retrying in", wait, "s", flush=True)
+            time.sleep(wait)
+
+
 def upsert_csv(path, row, fields, key="name"):
     rows = []
     if os.path.exists(path):
@@ -146,15 +158,20 @@ def main():
     val = evaluate(net, full_split("val", cfg["val_types"]), device)
     curve.append(dict(step=step, psnr_in=round(val["psnr_in"], 4)))
     res = dict(cfg, params=n_params(net), val=val, minutes=round(minutes, 2), steps=step, curve=curve)
-    os.makedirs(os.path.join(ROOT, "results", "runs"), exist_ok=True)
-    with open(os.path.join(ROOT, "results", "runs", cfg["name"] + ".json"), "w") as f:
+    with open(os.path.join(run, "result.json"), "w") as f:  # runs/ is on /mnt/store
         json.dump(res, f, indent=1)
-    upsert_csv(os.path.join(ROOT, "results", "train_runs.csv"),
+    os.makedirs(os.path.join(ROOT, "results", "runs"), exist_ok=True)
+
+    def write_json():
+        with open(os.path.join(ROOT, "results", "runs", cfg["name"] + ".json"), "w") as f:
+            json.dump(res, f, indent=1)
+    retry(write_json)
+    retry(lambda: upsert_csv(os.path.join(ROOT, "results", "train_runs.csv"),
                dict(name=cfg["name"], variant=cfg["variant"], win=cfg["win"], lr=cfg["lr"], seed=cfg["seed"],
                     iters=step, train_types="+".join(cfg["train_types"] or ["all"]), params=n_params(net),
                     val_n=len(full_split("val", cfg["val_types"])), val_psnr_in=round(val["psnr_in"], 4),
                     val_psnr_all=round(val["psnr_all"], 4), val_ssim_in=round(val["ssim_in"], 5),
-                    val_rmse_in=round(val["rmse_in"], 4), minutes=round(minutes, 2)), RUN_FIELDS)
+                    val_rmse_in=round(val["rmse_in"], 4), minutes=round(minutes, 2)), RUN_FIELDS))
     open(os.path.join(run, "DONE"), "w").write(time.strftime("%F %T"))
     os.remove(os.path.join(run, "RUNNING"))
     print("val", val)

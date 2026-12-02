@@ -30,7 +30,7 @@ FIELDS = ["method", "seed", "split", "mask_mode", "types", "n_images", "psnr_all
 KEYS = ("method", "seed", "split", "mask_mode", "types")
 
 
-def upsert(path, row, fields=FIELDS, keys=KEYS):
+def _upsert(path, row, fields=FIELDS, keys=KEYS):
     rows = []
     if os.path.exists(path):
         rows = [r for r in csv.DictReader(open(path)) if tuple(r[k] for k in keys) != tuple(str(row[k]) for k in keys)]
@@ -65,6 +65,11 @@ def load_method(a, device):
         run.self_mask = getattr(net, "self_mask", False)
         return run
     raise SystemExit(f"unknown method {a.method}")
+
+
+def upsert(*a, **k):
+    from eval.io_retry import retry
+    return retry(lambda: _upsert(*a, **k))
 
 
 def main():
@@ -113,10 +118,13 @@ def main():
     os.makedirs(pdir, exist_ok=True)
     suffix = "" if a.mask_mode == "exact" else f"_{a.mask_mode}"
     suffix += "" if a.types == "all" else "_" + a.types.replace(",", "+")
-    with open(os.path.join(pdir, f"{tag}_s{a.seed}_{split}{suffix}.csv"), "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
+    def write_pi():
+        with open(os.path.join(pdir, f"{tag}_s{a.seed}_{split}{suffix}.csv"), "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+    from eval.io_retry import retry
+    retry(write_pi)
     summ = {k: round(float(np.nanmean([r[k] for r in rows])), 5) for k in rows[0] if k != "stem"}
     row = dict(method=tag, seed=a.seed, split=split, mask_mode=a.mask_mode, types=a.types, n_images=len(rows),
                ms_per_img=round(1000 * t_total / len(rows), 2), **summ)
