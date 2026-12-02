@@ -127,11 +127,87 @@ def build(select=False):
     return groups, IQ, D
 
 
+# Run groups that make up the final comparison (fixed before any round-2 test evaluation).
+FINAL = {"A1": "R2v12c_A1_50k_lr4e-4", "A2": "R2v12c_A2_50k_lr4e-4", "A3": "R2v12c_A3_50k_lr4e-4"}
+TAGS = {"A1": "A1conv", "A2": "A2conv", "A3": "A3conv"}
+RECIPE = {"A1": "R2clip_A1_50k_lr4e-4", "A2": "R2clip_A2_50k_lr4e-4", "A3": "R2clip_A3_50k_lr4e-4"}
+ROBUST, JOINT = "R2augv12c_A2_50k_lr4e-4", "R2jointv12c_A2_50k_lr4e-4"
+
+
+def select(groups, IQ, D):
+    """Apply the 2026-12-02 07:20 ET rules (PROGRESS.md). Writes results/final_selection.{md,json}."""
+    mean = lambda g: float(np.mean([j["val"]["psnr_in"] for j in groups[g].values()])) if g in groups else float("nan")
+    nseeds = lambda g: len(groups.get(g, {}))
+    vm = {v: mean(g) for v, g in FINAL.items()}
+    best = max(vm, key=lambda v: vm[v])
+    lines = ["# Final selection (round 2)", "",
+             "Written by `scripts/val_table.py --select` from validation results only, and committed before any round-2 model "
+             "was evaluated on the test sets. Rules: PROGRESS.md, 2026-12-02 07:20 ET.", "",
+             "## Ours", "",
+             "| Variant | Run group | Seeds | Val PSNR_in (mean) |", "|---|---|---|---|"]
+    for v, g in FINAL.items():
+        lines.append(f"| {v} | {g} | {nseeds(g)} | {vm[v]:.2f} |")
+    lines += ["", f"**Ours = {best}** ({FINAL[best]}): highest 3-seed mean val PSNR_in among the converged variants "
+              "(50k iterations, clip 1.0 + 1k warm-up, lr 4e-4, original + v2 training shadows).", "",
+              "Modifications of the recipe (each judged on val against the same recipe without it, 20k, seed 0):", ""]
+    d = lambda a, b: mean(a) - mean(b)
+    lines += [f"- clip 1.0 + warm-up: A2 {d('R2clip_A2_20k_lr4e-4', 'R1_A2_20k_lr4e-4'):+.2f} dB, A1 "
+              f"{d('R2clip_A1_20k_lr4e-4', 'R1_A1_20k_lr4e-4'):+.2f} dB -> kept for all variants.",
+              f"- v1+v2 training shadows: {d('R2v12c_A2_20k_lr4e-4', 'R2clip_A2_20k_lr4e-4'):+.2f} dB (> 0.1) -> kept; "
+              f"v2 alone {d('R2v2c_A2_20k_lr4e-4', 'R2clip_A2_20k_lr4e-4'):+.2f} dB -> not kept.",
+              f"- gain output head: A2 {d('R2gain_A2_20k_lr4e-4', 'R1_A2_20k_lr4e-4'):+.2f}, A3 {d('R2gain_A3_20k_lr4e-4', 'R1_A3_20k_lr4e-4'):+.2f}, "
+              f"A1 {d('R2gain_A1_20k_lr4e-4', 'R1_A1_20k_lr4e-4'):+.2f} dB -> not kept.",
+              f"- Ours-L (4.06M): {d('R2Lc_A2_20k_lr4e-4', 'R2clip_A2_20k_lr4e-4'):+.2f} dB -> not adopted (A1-L "
+              f"{d('R2Lc_A1_20k_lr4e-4', 'R2clip_A1_20k_lr4e-4'):+.2f} dB).",
+              ]
+    ex = lambda t, sp, mm: IQ.get((t, 0), {}).get((sp, mm), float("nan"))
+    cost = ex("vA2clip20k", "val", "exact") - ex("vA2augc20k", "val", "exact")
+    gain = ex("vA2augc20k", "val", "estimated") - ex("vA2clip20k", "val", "estimated")
+    robust_in = cost <= 0.2 and gain >= 1.0
+    lines += [f"- mask-robust training: exact-mask cost {cost:.2f} dB, estimated-mask gain {gain:+.2f} dB -> "
+              + ("kept in Ours." if robust_in else "not part of Ours (cost > 0.2 dB); reported separately as the mask-robust model and "
+                 "considered for real images."), ""]
+    # Ours-real on CULane dev
+    raw_s, raw_n = D.get(("raw", "shadow_dev")), D.get(("raw", "normal_dev"))
+    cands = sorted({m for m, sp in D if m != "raw" and sp == "shadow_dev" and m.startswith("dev_final_")})
+    lines += ["## Ours-real (CULane dev; final-recipe models)", "", "| Model + mask | shadow_dev F1 | Δ | normal_dev F1 | Δ | eligible |",
+              "|---|---|---|---|---|---|"]
+    elig = []
+    for m in cands:
+        sv, nv = D.get((m, "shadow_dev")), D.get((m, "normal_dev"))
+        ok = nv is not None and nv - raw_n >= -0.3
+        lines.append(f"| {m[10:]} | {sv:.2f} | {sv - raw_s:+.2f} | {fmt(nv)} | {fmt(nv - raw_n if nv is not None else None)} | {'yes' if ok else 'no'} |")
+        if ok:
+            elig.append((sv, m))
+    real = max(elig)[1][10:] if elig else None
+    lines += ["", f"raw: shadow_dev {raw_s:.2f}, normal_dev {raw_n:.2f}.", "",
+              (f"**Ours-real = {real}**" + (" (beats raw on shadow_dev)." if max(elig)[0] > raw_s else
+                                           " (best eligible option, but it does not beat raw on shadow_dev; reported as such).")
+               if real else "No eligible real-image option."), ""]
+    sel = dict(ours=TAGS[best], ours_variant=best, ours_label=f"Ours ({best})", budget_k=50,
+               conv=TAGS, runs={TAGS[v]: FINAL[v] for v in TAGS} | {"A1clip50": RECIPE["A1"], "A2clip50": RECIPE["A2"],
+                                                                      "A3clip50": RECIPE["A3"], "robust": ROBUST, "joint": JOINT},
+               recipe=dict((f"{v}clip50", RECIPE[v]) for v in RECIPE), robust="robust", robust_label="mask-robust Ours",
+               real_choice=real, ablation_48k=best,
+               real=(real[:-4] if real and real.endswith("_est") else real),
+               real_tag=(real.rsplit("_", 1)[0] if real else None), real_mask=(real.rsplit("_", 1)[1] if real else None),
+               real_label=({"robust": "mask-robust Ours", "joint": "joint model (own mask)"}.get(real.rsplit("_", 1)[0], f"Ours ({best})")
+                           + {"est": " + brightness mask", "silt": " + SILT mask", "self": ""}.get(real.rsplit("_", 1)[1], "")
+                           if real else None),
+               val_means={v: vm[v] for v in vm})
+    json.dump(sel, open(os.path.join(R, "final_selection.json"), "w"), indent=1)
+    lines += ["## Full validation tables", "", open(os.path.join(R, "val_table.md")).read()]
+    open(os.path.join(R, "final_selection.md"), "w").write("\n".join(lines) + "\n")
+    print("\n".join(lines[:40]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--select", action="store_true")
     a = ap.parse_args()
-    build(a.select)
+    groups, IQ, D = build(a.select)
+    if a.select:
+        select(groups, IQ, D)
 
 
 if __name__ == "__main__":
