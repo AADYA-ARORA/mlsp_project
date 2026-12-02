@@ -169,7 +169,8 @@ def select(groups, IQ, D):
                  "considered for real images."), ""]
     # Ours-real on CULane dev
     raw_s, raw_n = D.get(("raw", "shadow_dev")), D.get(("raw", "normal_dev"))
-    cands = sorted({m for m, sp in D if m != "raw" and sp == "shadow_dev" and m.startswith("dev_final_")})
+    allowed = ("dev_final_" + TAGS[best] + "_", "dev_final_robust_", "dev_final_joint_")  # {Ours, mask-robust Ours, joint}
+    cands = sorted({m for m, sp in D if sp == "shadow_dev" and m.startswith(allowed)})
     lines += ["## Ours-real (CULane dev; final-recipe models)", "", "| Model + mask | shadow_dev F1 | Δ | normal_dev F1 | Δ | eligible |",
               "|---|---|---|---|---|---|"]
     elig = []
@@ -189,10 +190,12 @@ def select(groups, IQ, D):
                                                                       "A3clip50": RECIPE["A3"], "robust": ROBUST, "joint": JOINT},
                recipe=dict((f"{v}clip50", RECIPE[v]) for v in RECIPE), robust="robust", robust_label="mask-robust Ours",
                real_choice=real, ablation_48k=best,
-               real=(real[:-4] if real and real.endswith("_est") else real),
-               real_tag=(real.rsplit("_", 1)[0] if real else None), real_mask=(real.rsplit("_", 1)[1] if real else None),
-               real_label=({"robust": "mask-robust Ours", "joint": "joint model (own mask)"}.get(real.rsplit("_", 1)[0], f"Ours ({best})")
-                           + {"est": " + brightness mask", "silt": " + SILT mask", "self": ""}.get(real.rsplit("_", 1)[1], "")
+               real=(None if not real else real.split("_", 1)[0] if real.endswith("_est")
+                     else real.split("_", 1)[0] + "_" + real.split("_", 1)[1].replace(":", "_")),
+               real_tag=(real.split("_", 1)[0] if real else None), real_mask=(real.split("_", 1)[1] if real else None),
+               real_label=({"robust": "mask-robust Ours", "joint": "joint model (own mask)"}.get(real.split("_", 1)[0], f"Ours ({best})")
+                           + {"est": " + brightness mask", "silt": " + SILT mask", "self": ""}.get(real.split("_", 1)[1],
+                                                                                                    " + joint-detector mask")
                            if real else None),
                val_means={v: vm[v] for v in vm})
     json.dump(sel, open(os.path.join(R, "final_selection.json"), "w"), indent=1)

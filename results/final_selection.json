@@ -1,0 +1,39 @@
+{
+ "ours": "A2conv",
+ "ours_variant": "A2",
+ "ours_label": "Ours (A2)",
+ "budget_k": 50,
+ "conv": {
+  "A1": "A1conv",
+  "A2": "A2conv",
+  "A3": "A3conv"
+ },
+ "runs": {
+  "A1conv": "R2v12c_A1_50k_lr4e-4",
+  "A2conv": "R2v12c_A2_50k_lr4e-4",
+  "A3conv": "R2v12c_A3_50k_lr4e-4",
+  "A1clip50": "R2clip_A1_50k_lr4e-4",
+  "A2clip50": "R2clip_A2_50k_lr4e-4",
+  "A3clip50": "R2clip_A3_50k_lr4e-4",
+  "robust": "R2augv12c_A2_50k_lr4e-4",
+  "joint": "R2jointv12c_A2_50k_lr4e-4"
+ },
+ "recipe": {
+  "A1clip50": "R2clip_A1_50k_lr4e-4",
+  "A2clip50": "R2clip_A2_50k_lr4e-4",
+  "A3clip50": "R2clip_A3_50k_lr4e-4"
+ },
+ "robust": "robust",
+ "robust_label": "mask-robust Ours",
+ "real_choice": "robust_silt",
+ "ablation_48k": "A2",
+ "real": "robust_silt",
+ "real_tag": "robust",
+ "real_mask": "silt",
+ "real_label": "mask-robust Ours + SILT mask",
+ "val_means": {
+  "A1": 41.1386685462841,
+  "A2": 42.335974652394974,
+  "A3": 41.85900371289196
+ }
+}
