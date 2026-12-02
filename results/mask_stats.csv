@@ -1,0 +1,6 @@
+data,mask,n,iou,precision,recall,mean_area
+synthetic_val,est,194,0.1398,0.1728,0.5669,
+culane_shadow_300,est,300,,,,0.1442
+culane_normal_300,est,300,,,,0.1366
+culane_shadow_300,yolo_excl,300,,,,0.1206
+culane_normal_300,yolo_excl,300,,,,0.12

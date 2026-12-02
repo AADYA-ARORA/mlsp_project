@@ -145,9 +145,9 @@ YOLOP End-to-end, vehicles = car/bus/truck/train. mAP at conf 0.001 / NMS 0.6; r
 | normal_full | raw | 1 | 9621 | 0.929 | 0.923 | 92.60 |  |
 | csynth | shadowed | 1 | 300 | 0.918 | 0.919 | 91.82 | -0.79 |
 | csynth | raw | 1 | 300 | 0.926 | 0.927 | 92.61 |  |
-| csynth | csyn_A1 | 2 | 300 | 0.923 ± 0.001 | 0.924 ± 0.001 | 92.36 ± 0.07 | -0.25 |
+| csynth | csyn_A1 | 3 | 300 | 0.923 ± 0.001 | 0.924 ± 0.001 | 92.35 ± 0.06 | -0.26 |
 | csynth | csyn_A2 | 2 | 300 | 0.925 ± 0.001 | 0.926 ± 0.001 | 92.56 ± 0.07 | -0.05 |
-| csynth | csyn_A3 | 1 | 300 | 0.924 | 0.925 | 92.41 | -0.20 |
+| csynth | csyn_A3 | 3 | 300 | 0.924 ± 0.001 | 0.925 ± 0.001 | 92.48 ± 0.06 | -0.13 |
 | csynth | csyn_B1 | 1 | 300 | 0.921 | 0.920 | 92.01 | -0.60 |
 | csynth | csyn_B2 | 1 | 300 | 0.912 | 0.911 | 91.12 | -1.50 |
 | csynth | csyn_B3 | 1 | 300 | 0.926 | 0.925 | 92.55 | -0.06 |
@@ -187,11 +187,12 @@ UFLDv2 CULane ResNet-34, no TTA, Python CULane F1 (30-px lanes, IoU 0.5). Method
 | Model | Seeds | PSNR in (dB) | PSNR all (dB) | SSIM in |
 |---|---|---|---|---|
 | A1long | 1 | 34.84 | 48.46 | 0.9909 |
+| A2long | 1 | 37.56 | 51.11 | 0.9941 |
 | A3 | 3 | 32.56 ± 0.16 | 46.13 ± 0.15 | 0.9820 ± 0.0009 |
-| A3ov | 1 | 32.59 | 46.14 | 0.9829 |
+| A3ov | 2 | 32.54 ± 0.07 | 46.10 ± 0.06 | 0.9821 ± 0.0011 |
 | A3w16 | 3 | 32.58 ± 0.09 | 46.14 ± 0.10 | 0.9818 ± 0.0008 |
-| A3w64 | 2 | 32.50 ± 0.09 | 46.05 ± 0.06 | 0.9821 ± 0.0011 |
-| A3wglobal | 2 | 32.40 ± 0.07 | 45.89 ± 0.02 | 0.9819 ± 0.0010 |
+| A3w64 | 3 | 32.57 ± 0.14 | 46.12 ± 0.14 | 0.9820 ± 0.0008 |
+| A3wglobal | 3 | 32.48 ± 0.15 | 45.99 ± 0.16 | 0.9818 ± 0.0007 |
 
 A3w16 / A3w64 / A3wglobal = A3 with 16 / 64 / global windows (A3 = 32). A3ov = 50%-overlap sqrt-Hann windows. *long = 20,000 iterations (seed 0).
 
@@ -200,8 +201,8 @@ A3w16 / A3w64 / A3wglobal = A3 with 16 / 64 / global windows (A3 = 32). A3ov = 5
 | Method | exact | dilate3 | dilate7 | dilate15 | erode3 | erode7 | erode15 | estimated | noisy |
 |---|---|---|---|---|---|---|---|---|---|
 | B1 | 29.97 | 26.99 | 25.39 | 23.41 | 27.78 | 22.80 | 19.83 | 20.37 | 25.21 |
-| B3 | 29.24 | 28.44 | – | – | 27.92 | 23.84 | 20.77 | – | – |
-| A1 | 32.59 ± 0.11 | 28.87 ± 0.11 | 28.52 ± 0.11 | 28.66 ± 0.11 | 28.08 ± 0.04 | 23.60 ± 0.02 | 20.72 ± 0.00 | 22.85 ± 0.01 | 27.69 ± 0.05 |
+| B3 | 29.24 | 28.44 | 28.00 | 27.47 | 27.92 | 23.84 | 20.77 | 21.02 | 27.17 |
+| A1 | 32.59 ± 0.11 | 28.87 ± 0.11 | 28.52 ± 0.11 | 28.66 ± 0.11 | 28.08 ± 0.04 | 23.60 ± 0.02 | 20.72 ± 0.00 | 22.84 ± 0.02 | 27.69 ± 0.05 |
 | A3 | 32.56 ± 0.16 | 28.85 ± 0.10 | 28.48 ± 0.13 | 28.63 ± 0.16 | 28.11 ± 0.05 | 23.61 ± 0.02 | 20.72 ± 0.00 | 22.84 ± 0.01 | 27.71 ± 0.04 |
 
 **Held-out shadow type (synthetic test images of that type only, PSNR in, dB):**
@@ -211,16 +212,29 @@ A3w16 / A3w64 / A3wglobal = A3 with 16 / 64 / global windows (A3 = 32). A3ov = 5
 | A1 | pole | 32.05 | 0.9798 |
 | A1nopole | pole | 32.16 | 0.9797 |
 | A3 | pole | 32.24 | 0.9801 |
+| A3nopole | pole | 32.39 | 0.9799 |
 | A1 | tree | 32.51 | 0.9854 |
 | A1notree | tree | 32.36 | 0.9846 |
 | A3 | tree | 32.58 | 0.9850 |
+| A3notree | tree | 32.39 | 0.9832 |
 | A1 | vehicle | 32.90 | 0.9841 |
 | A1novehicle | vehicle | 33.14 | 0.9847 |
+| A3 | vehicle | 32.95 | 0.9838 |
+| A3novehicle | vehicle | 33.10 | 0.9846 |
 
 `*_no<type>` = trained without that type (held out); A1/A3 = trained on all three types (seed 0).
 
 ### Runtime
-_pending_
+| Method | Device | Resolution | ms / frame | FPS |
+|---|---|---|---|---|
+| B1 | CPU (1 process) | 640x360 | 184.9 | 5.4 |
+| B2 | CPU (1 process) | 640x360 | 39.5 | 25.3 |
+| B3 | NVIDIA RTX A5000 | 640x360 | 85.2 | 11.7 |
+| A1 | NVIDIA RTX A5000 | 640x360 | 9.1 | 110.4 |
+| A2 | NVIDIA RTX A5000 | 640x360 | 16.3 | 61.2 |
+| A3 | NVIDIA RTX A5000 | 640x360 | 16.4 | 61.0 |
+
+Batch 1, median over timed frames after warm-up (scripts/runtime.py). The GPU is shared with other users, so treat these as approximate.
 
 ---
 

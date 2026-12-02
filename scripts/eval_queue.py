@@ -47,6 +47,12 @@ def jobs():
         for s in (1, 2):
             r = f"{v}_lr4e-4_s{s}"
             J.append((f"csyn_{v}_s{s}", [r], f"bash scripts/eval_culane_synth.sh {v} {s} ckpt {ck(r)}"))
+    # S15 follow-up: 20k-iteration models get the full evaluation over 3 seeds
+    for v in ("A3", "A1", "A2"):
+        for s in (0, 1, 2):
+            r = f"{v}long_lr4e-4_s{s}"
+            J.append((f"fulllong_{v}_s{s}", [r], f"bash scripts/eval_method.sh {v}long {s} ckpt {ck(r)}"))
+            J.append((f"csynlong_{v}_s{s}", [r], f"bash scripts/eval_culane_synth.sh {v}long {s} ckpt {ck(r)}"))
     return J
 
 

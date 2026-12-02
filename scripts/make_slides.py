@@ -4,6 +4,7 @@ Every number on a slide or in the speaker notes is read from results/ or data/sp
 Usage: python scripts/make_slides.py [--soffice PATH]
 """
 import argparse
+import re
 import csv
 import json
 import os
@@ -306,7 +307,7 @@ def build(d):
 
     # 4 oracle -----------------------------------------------------------
     s = k.slide()
-    k.title(s, "In short windows, a shadow is almost purely an amplitude edit")
+    k.title(s, "In short windows, a shadow is an amplitude edit")
     k.chip(s, S2)
     k.fit_image(s, os.path.join(FIG, "oracle.png"), 0.45, 1.35, 7.6, 5.5)
     o = {r["window"]: r for r in d.orc}
@@ -338,6 +339,7 @@ def build(d):
         [("Loss: ", {"bold": True}), ("L1 + 0.05 L1 on |F| + 0.01 phase term + 0.1 (1 − SSIM).", {})],
         [("Parameters: ", {"bold": True}), (f"A3 {params.get('A3', 0) / 1e6:.2f}M · A2 {params.get('A2', 0) / 1e6:.2f}M · "
                                              f"A1 {params.get('A1', 0) / 1e6:.2f}M (widths matched)", {})],
+        [("Speed: ", {"bold": True}), (f"{float(d.rt['A3']['ms']):.1f} ms per 640×360 frame ({float(d.rt['A3']['fps']):.0f} FPS)" if "A3" in d.rt else "n/a", {})],
     ], size=16)
     k.notes(s, f"[{TEAM[1]}] Our model, A3, is a small U-Net with about {params.get('A3', 0) / 1e6:.2f} million parameters. Every block "
                "has two branches. The spatial branch is two 3-by-3 convolutions. The frequency branch cuts the features into "
@@ -352,7 +354,7 @@ def build(d):
     k.chip(s, S2)
     sweep = {}
     for r in d.tr:
-        if r["name"].count("_") == 2 and r["name"].split("_")[1].startswith("lr") and r["win"] == "32" and r["train_types"] == "all" and r["seed"] == "0":
+        if re.fullmatch(r"A[123]_lr[0-9e.-]+_s0", r["name"]):
             sweep.setdefault(r["variant"], []).append((float(r["val_psnr_in"]), float(r["lr"])))
     rows = [["Method", "What it is", "Learned?"],
             ["B0", "no removal: the shadowed input", "–"],
@@ -380,7 +382,7 @@ def build(d):
 
     # 7 image quality -----------------------------------------------------------
     s = k.slide()
-    k.title(s, "Learned removal wins inside the shadow; the Fourier branch adds little")
+    k.title(s, "Learned removal wins; the Fourier branch adds little")
     k.chip(s, S3)
     k.fit_image(s, os.path.join(FIG, "psnr_bars.png"), 0.45, 1.3, 7.9, 4.4)
     b31, b32, b3b1, b3b3 = (d.boot.get(("A3", x, "psnr_in")) for x in ("A1", "A2", "B1", "B3"))
@@ -435,15 +437,18 @@ def build(d):
         f"B1: exact {fmt(rob.get(('B1', 'exact')))} → estimated {fmt(rob.get(('B1', 'estimated')))} dB",
     ], size=14)
     k.text(s, 9.1, 5.15, 4.0, 2.2, [
-        f"A3 loses {np.mean(ho_drop):.2f} dB on average when a type is unseen" if ho_drop else "n/a",
-        "(seed 0; the all-type model is the reference)",
+        (f"unseen type vs seen: {-np.mean(ho_drop):+.2f} dB on average for A3" if ho_drop else "n/a"),
+        "(seed 0; trained on 2 of 3 types)",
     ], size=14)
     k.notes(s, f"[{TEAM[2]}] Three ablations. Left: window size. The oracle predicted short windows are best; for the trained model "
                f"the differences are small: {', '.join(f'{m} {fmt(w[m])}' for m in w if w[m])} dB. Middle: our biggest assumption is a "
                "perfect mask. Eroding, dilating or adding noise to the mask costs every method, and the mask estimated from the image "
                f"costs the most: A3 drops from {fmt(rob.get(('A3', 'exact')))} to {fmt(rob.get(('A3', 'estimated')))} dB. Right: training on "
-               "two shadow types and testing on the third shows how much the model learned our renderer rather than shadows in general. "
-               f"{TEAM[3].split()[0]} now covers the driving models.")
+               "two shadow types and testing on the third checks whether the model only learned our renderer's shapes: "
+               + (f"unseen minus seen is {-np.mean(ho_drop):+.2f} dB on average for A3, "
+                  + ("so it generalises across our three types, although all three come from the same renderer. "
+                     if np.mean(ho_drop) < 0.3 else "so it partly learned the renderer's shapes. ") if ho_drop else "")
+               + f"{TEAM[3].split()[0]} now covers the driving models.")
 
     # 10 downstream -----------------------------------------------------------
     s = k.slide()
@@ -469,7 +474,7 @@ def build(d):
           f"{100 * (yo['drivable_miou']['shadowed'][0] - yo['drivable_miou']['original'][0]):+.2f} points. Removal recovers that small loss.", {})],
     ], size=15)
     k.text(s, 7.05, 5.0, 5.9, 2.3, [
-        [("CULane, estimated masks: ", {"bold": True}), ("every method lowers shadow-split F1; the normal split is unharmed.", {})],
+        [("CULane, estimated masks: ", {"bold": True}), ("every method lowers shadow-split F1; the normal split is not harmed by A1–A3.", {})],
         [("Controlled test ", {"bold": True}),
          (f"(our shadows on CULane normal frames, exact mask): raw {fmt(cs['raw'])} → shadowed {fmt(cs['shadowed'])} → A3 {fmt(csm['A3'])}", {})],
     ], size=15)
@@ -511,7 +516,8 @@ def build(d):
         [(f"Learned removal beats every baseline inside synthetic shadows ({fmt(d.p('A3'))} vs {fmt(d.p('B1'))} dB for relighting).", {"color": WHITE})],
         [("The oracle confirms the signal model: in short windows a shadow is an amplitude edit.", {"color": WHITE})],
         [("But a same-size spatial network does as well: the Fourier branch is not what drives the gain here.", {"color": WHITE})],
-        [("Downstream gains are small on synthetic shadows and negative on real CULane shadows with estimated masks.", {"color": WHITE})],
+        [("Downstream: with an exact mask, removal recovers lane F1 (controlled test); with our estimated masks it lowers F1 on real shadows.", {"color": WHITE})],
+        [(f"A3 runs at {float(d.rt['A3']['fps']):.0f} FPS at 640×360 on one GPU." if "A3" in d.rt else "", {"color": WHITE})],
     ], size=17)
     k.text(s, 6.9, 1.45, 6.0, 5.6, [
         [("Limitations", {"bold": True, "color": AMBER, "size": 22})],
@@ -586,22 +592,25 @@ def build(d):
                                     f"conf 0.25 / NMS 0.45. Reference check on all 1,764 clear-day val images: mIoU {100 * float(ref['drivable_miou']):.2f}, "
                                     f"mAP {100 * float(ref['map50']):.2f} (paper: 91.5 / 76.5)." if ref else "", size=14, color=INK2)
 
-    s = k.slide()
-    k.title(s, "B5 · CULane lane F1 (UFLDv2 ResNet-34, no TTA)")
-    rr = [["Split", "Method", "Runs", "Precision", "Recall", "F1 %", "ΔF1"]]
-    order = ["raw", "shadowed", "B1", "B2", "B3", "A1", "A2", "A3", "A3yx", "B1yx"]
+    order = ["raw", "shadowed", "B1", "B2", "B3", "A1", "A2", "A3", "A1long", "A2long", "A3long", "A3yx", "B1yx"]
+    titles = {"shadow_300": "B5a · CULane shadow split (300 frames, estimated masks)",
+              "normal_300": "B5b · CULane normal split (300 frames, do-no-harm control)",
+              "csynth": "B5c · Controlled test: our shadows on CULane normal frames, exact masks"}
     for sp in ("shadow_300", "normal_300", "csynth"):
-        keys = sorted([kk for kk in d.cul["f1"] if kk[0] == sp], key=lambda kk: order.index(kk[1].replace("csyn_", "")) if kk[1].replace("csyn_", "") in order else 99)
+        s = k.slide()
+        k.title(s, titles[sp])
+        rr = [["Method", "Runs", "Precision", "Recall", "F1 %", "ΔF1 vs raw"]]
+        keys = sorted([kk for kk in d.cul["f1"] if kk[0] == sp],
+                      key=lambda kk: order.index(kk[1].replace("csyn_", "")) if kk[1].replace("csyn_", "") in order else 99)
         for kk in keys:
             f, pr, rc = d.cul["f1"][kk], d.cul["precision"][kk], d.cul["recall"][kk]
             base = d.cul["f1"].get((sp, "raw"))
-            rr.append([sp, kk[1], f[2], fmt(pr, 3), fmt(rc, 3), fmt((100 * f[0], 100 * f[1], f[2])),
+            rr.append([kk[1].replace("csyn_", ""), f[2], fmt(pr, 3), fmt(rc, 3), fmt((100 * f[0], 100 * f[1], f[2])),
                        f"{100 * (f[0] - base[0]):+.2f}" if base and kk[1] != "raw" else ""])
-    size = 12 if len(rr) > 16 else 13
-    k.table(s, 0.55, 1.35, 12.2, rr, col_w=[1.7, 2.0, 0.8, 2.1, 2.1, 2.0, 1.5], size=size)
-    k.notes(s, "shadow_300 / normal_300: fixed random 300-image subsets of the official shadow / normal lists, estimated masks. "
-               "csynth: our renderer on the normal_300 frames with exact masks. *yx = estimated mask minus YOLOP vehicle boxes (S13). "
-               f"Full official lists, raw: shadow {fmt(d.f1('shadow_full', 'raw'))}, normal {fmt(d.f1('normal_full', 'raw'))} (paper 75.3 / 92.5).")
+        k.table(s, 0.55, 1.35, 11.0, rr, col_w=[2.2, 1.0, 2.2, 2.2, 2.0, 1.4], size=13 if len(rr) > 12 else 14)
+        k.notes(s, "UFLDv2 CULane ResNet-34, no TTA. *long = 20k-iteration models; *yx = estimated mask minus YOLOP vehicle boxes (S13); "
+                   "csynth 'shadowed' = our synthetic shadow without removal. "
+                   f"Full official lists, raw: shadow {fmt(d.f1('shadow_full', 'raw'))}, normal {fmt(d.f1('normal_full', 'raw'))} (paper 75.3 / 92.5).")
 
     s = k.slide()
     k.title(s, "B6 · Learning-rate sweep (val, seed 0) and parameter counts")

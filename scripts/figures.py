@@ -128,7 +128,7 @@ def fig_oracle_window():
     save(fig, "oracle_window")
     # single-panel versions for slides
     for i, name in ((0, "oracle"), (1, "window_ablation")):
-        fig2, ax2 = plt.subplots(figsize=(7.5, 4.8))
+        fig2, ax2 = plt.subplots(figsize=(7, 5.6))
         _replot(axs[i], ax2)
         save(fig2, name)
 
@@ -164,7 +164,7 @@ def fig_culane():
     ms = [m for m in ("B1", "B2", "B3", "A1", "A2", "A3") if ("shadow_300", m) in a]
     if not ms:
         return
-    fig, ax = plt.subplots(figsize=(11, 4.8))
+    fig, ax = plt.subplots(figsize=(8.5, 5.4))
     x = np.arange(len(ms))
     w = 0.38
     for i, (sp, c, lab) in enumerate((("shadow_300", "#2a78d6", "shadow split"), ("normal_300", "#8a8984", "normal split (do-no-harm)"))):
@@ -176,9 +176,7 @@ def fig_culane():
     ax.axhline(0, color=INK, lw=1)
     ax.set_xticks(x, ms)
     ax.set_ylabel("Δ lane F1 vs raw (points)")
-    ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.08), ncol=2, fontsize=13)
-    ax.set_title(f"UFLDv2 on CULane (raw F1: shadow {100 * a[('shadow_300', 'raw')][0]:.2f}, normal {100 * a[('normal_300', 'raw')][0]:.2f})",
-                 loc="left", fontsize=14, pad=40)
+    ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, fontsize=13)
     ax.grid(axis="x", visible=False)
     save(fig, "culane_delta")
 
@@ -192,20 +190,20 @@ def fig_mask_robust():
         return
     modes = [m for m in order if m in modes or m == "exact"]
     a = agg(rows, lambda r: (r["method"], r["mask_mode"]), "psnr_in")
-    fig, ax = plt.subplots(figsize=(12, 4.8))
+    fig, ax = plt.subplots(figsize=(8, 5.6))
     x = np.arange(len(modes))
-    for m in ("B0", "B1", "B3", "A1", "A3"):
+    for m in ("B1", "B3", "A1", "A3"):
         v = [a.get((m, mo), (np.nan, 0, 0))[0] for mo in modes]
-        if np.all(np.isnan(v)):
+        if sum(~np.isnan(v)) < 2:
             continue
         e = [a.get((m, mo), (np.nan, 0, 0))[1] for mo in modes]
-        ax.errorbar(x, v, yerr=e, fmt="-o", color=COL[m], lw=2, ms=7, capsize=3)
-        ax.text(x[-1] + 0.12, v[-1], NAMES[m], color=INK, va="center", fontsize=12)
+        ax.errorbar(x, v, yerr=e, fmt="-o", color=COL[m], lw=2, ms=7, capsize=3, label=NAMES[m],
+                    ls="--" if m == "A1" else "-")
     ax.axvline(modes.index("exact"), color=GRID, lw=6, zorder=0)
-    ax.set_xticks(x, modes, rotation=0, fontsize=12)
-    ax.set_xlim(-0.3, len(modes) + 1.6)
+    ax.set_xticks(x, [m.replace("erode", "erode ").replace("dilate", "dilate ") for m in modes], rotation=30, fontsize=12)
+    ax.legend(frameon=False, fontsize=14, loc="lower center", ncol=2)
     ax.set_ylabel("PSNR inside true shadow (dB)")
-    ax.set_xlabel("mask given to the method (erode / dilate by N px, noisy boundary, estimated from the image)")
+    ax.set_xlabel("mask given to the method (px)")
     save(fig, "mask_robustness")
 
 
@@ -214,7 +212,7 @@ def fig_heldout():
     if not rows:
         return
     types = ["tree", "vehicle", "pole"]
-    fig, ax = plt.subplots(figsize=(10, 4.6))
+    fig, ax = plt.subplots(figsize=(8, 5.6))
     x = np.arange(3)
     w = 0.2
     series = [("A1", "A1 seen", COL["A1"], None), ("A1no", "A1 held out", COL["A1"], "//"),
@@ -226,11 +224,11 @@ def fig_heldout():
             r = [q for q in rows if q["method"] == tag and q["types"] == t]
             v.append(float(r[0]["psnr_in"]) if r else np.nan)
         ax.bar(x + (i - 1.5) * w, v, w * 0.9, color=c if hatch is None else "white", edgecolor=c, hatch=hatch, lw=1.5, label=lab)
-    ax.set_xticks(x, [f"{t} shadows" for t in types])
+    ax.set_xticks(x, [f"{t}" for t in types])
     ax.set_ylabel("test PSNR inside shadow (dB)")
     lo = np.nanmin([float(r["psnr_in"]) for r in rows])
     ax.set_ylim(lo - 3, None)
-    ax.legend(frameon=False, ncol=4, fontsize=12, loc="upper center", bbox_to_anchor=(0.5, 1.13))
+    ax.legend(frameon=False, ncol=2, fontsize=14, loc="upper center", bbox_to_anchor=(0.5, 1.22))
     ax.grid(axis="x", visible=False)
     save(fig, "heldout_types")
 
