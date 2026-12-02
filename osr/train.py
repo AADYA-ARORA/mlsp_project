@@ -2,7 +2,12 @@
 
 Usage: python -m osr.train configs/<name>.yaml
 Config keys: name, variant (A1/A2/A3), win (32; 0 = global), overlap (False), lr, seed, iters (4800), batch (8),
-weight_decay (1e-4), train_types (null = all 3), val_types (null = all 3).
+weight_decay (1e-4), train_types (null = all 3), val_types (null = all 3),
+val_every (0 = off; else val PSNR_in every N iters, saved as 'curve' in the result JSON).
+Round 2: data (v1 | v2 | v1+v2 training renders), mask_aug (degraded / estimated input masks, osr/maskaug.py;
+p_est, p_deg), joint (JointNet: predicts its own mask; mask loss weight mask_w, BCE + soft Dice vs the
+rendered mask; for the first 30% of training some samples still get the true mask, decaying from 50%
+to 0), widths / blocks (larger models).
 At the end: final val metrics -> results/<name>.json and a row in results/train_runs.csv.
 """
 import csv
@@ -19,10 +24,13 @@ import yaml
 from eval.image_metrics import all_metrics
 from osr.data import CropBank, full_split
 from osr.losses import osr_loss
-from osr.model import build, n_params
+from osr.maskaug import augment
+from osr.model import build_cfg, n_params
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-DEFAULTS = dict(win=32, overlap=False, iters=4800, batch=8, weight_decay=1e-4, train_types=None, val_types=None, ckpt_every=500)
+DEFAULTS = dict(win=32, overlap=False, iters=4800, batch=8, weight_decay=1e-4, train_types=None, val_types=None, ckpt_every=500,
+                val_every=0, data="v1", mask_aug=False, p_est=0.2, p_deg=0.6, joint=False, mask_w=0.1,
+                widths=None, blocks=None)
 RUN_FIELDS = ["name", "variant", "win", "lr", "seed", "iters", "train_types", "params", "val_n",
               "val_psnr_in", "val_psnr_all", "val_ssim_in", "val_rmse_in", "minutes"]
 
@@ -75,39 +83,60 @@ def main():
     torch.backends.cudnn.allow_tf32 = True
     random.seed(cfg["seed"]); np.random.seed(cfg["seed"]); torch.manual_seed(cfg["seed"])
 
-    net = build(cfg["variant"], cfg["win"], cfg["overlap"]).to(device)
+    net = build_cfg(cfg).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg["iters"])
     gen = torch.Generator().manual_seed(cfg["seed"])
-    step, t_spent = 0, 0.0
+    step, t_spent, curve = 0, 0.0, []
     last = os.path.join(run, "last.pt")
     if os.path.exists(last):
         ck = torch.load(last, map_location=device, weights_only=False)
         net.load_state_dict(ck["model"]); opt.load_state_dict(ck["opt"]); sched.load_state_dict(ck["sched"])
-        step, t_spent = ck["step"], ck.get("t_spent", 0.0)
+        step, t_spent, curve = ck["step"], ck.get("t_spent", 0.0), ck.get("curve", [])
         gen.set_state(ck["gen"]); torch.set_rng_state(ck["torch_rng"]); torch.cuda.set_rng_state(ck["cuda_rng"])
         print(f"resumed at step {step}")
     print(f"{cfg['name']}: {cfg['variant']} params {n_params(net)} cfg {cfg}", flush=True)
 
-    bank = CropBank(device, cfg["train_types"])
+    bank = CropBank(device, cfg["train_types"], cfg["data"], est=bool(cfg["mask_aug"]))
     print("train crops", bank.n, flush=True)
     t0 = time.time()
+    val_items = None
     while step < cfg["iters"]:
-        x, m, c = bank.batch(gen, cfg["batch"])
-        loss, parts = osr_loss(net(x, m), c)
+        x, m, c, e = bank.batch(gen, cfg["batch"])
+        m_in = augment(m, e, gen, cfg["p_est"], cfg["p_deg"]) if cfg["mask_aug"] else m
+        if cfg["joint"]:
+            logits = net.mask_logits(x)
+            pm = torch.sigmoid(logits)
+            p_gt = 0.5 * max(0.0, 1 - step / (0.3 * cfg["iters"]))
+            use_gt = (torch.rand(x.shape[0], generator=gen) < p_gt).to(device).view(-1, 1, 1, 1).float()
+            loss, parts = osr_loss(net.rem(x, use_gt * m_in + (1 - use_gt) * pm), c)
+            inter = (pm * m).sum((1, 2, 3))
+            dice = 1 - (2 * inter + 1) / (pm.sum((1, 2, 3)) + m.sum((1, 2, 3)) + 1)
+            mloss = torch.nn.functional.binary_cross_entropy_with_logits(logits, m) + dice.mean()
+            loss = loss + cfg["mask_w"] * mloss
+            parts["mask"] = mloss.item()
+        else:
+            loss, parts = osr_loss(net(x, m_in), c)
         opt.zero_grad(set_to_none=True)
         loss.backward()
         opt.step(); sched.step(); step += 1
         if step % 100 == 0:
             print(f"step {step} loss {loss.item():.4f} " + " ".join(f"{k} {v:.4f}" for k, v in parts.items()), flush=True)
+        if cfg["val_every"] and step % cfg["val_every"] == 0 and step < cfg["iters"]:
+            if val_items is None:
+                val_items = full_split("val", cfg["val_types"])
+            v = evaluate(net, val_items, device)
+            curve.append(dict(step=step, psnr_in=round(v["psnr_in"], 4)))
+            print(f"val step {step} psnr_in {v['psnr_in']:.4f}", flush=True)
         if step % cfg["ckpt_every"] == 0 or step == cfg["iters"]:
             save_atomic(dict(model=net.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(), step=step,
                              gen=gen.get_state(), torch_rng=torch.get_rng_state(), cuda_rng=torch.cuda.get_rng_state(),
-                             t_spent=t_spent + time.time() - t0, cfg=cfg), last)
+                             t_spent=t_spent + time.time() - t0, cfg=cfg, curve=curve), last)
     minutes = (t_spent + time.time() - t0) / 60
 
     val = evaluate(net, full_split("val", cfg["val_types"]), device)
-    res = dict(cfg, params=n_params(net), val=val, minutes=round(minutes, 2), steps=step)
+    curve.append(dict(step=step, psnr_in=round(val["psnr_in"], 4)))
+    res = dict(cfg, params=n_params(net), val=val, minutes=round(minutes, 2), steps=step, curve=curve)
     os.makedirs(os.path.join(ROOT, "results", "runs"), exist_ok=True)
     with open(os.path.join(ROOT, "results", "runs", cfg["name"] + ".json"), "w") as f:
         json.dump(res, f, indent=1)

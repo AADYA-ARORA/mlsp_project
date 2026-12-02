@@ -1,0 +1,6 @@
+name: R1_A2_50k_lr1e-4_s0
+variant: A2
+lr: 1.0e-4
+seed: 0
+iters: 50000
+val_every: 5000

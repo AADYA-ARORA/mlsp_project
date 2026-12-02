@@ -1,7 +1,8 @@
 """Mask perturbations for the mask-robustness test (S11). The method sees the perturbed mask;
 metrics still use the true mask.
 
-Modes: exact | erodeN | dilateN (N px, disk) | noisy | estimated (eval/shadow_mask.py on the shadowed image).
+Modes: exact | erodeN | dilateN (N px, disk) | noisy | estimated (eval/shadow_mask.py on the shadowed image)
+| silt (round 2: pretrained SILT detector, same ROI rule as on CULane, eval/culane_apply.other_mask).
 noisy: flip the hard mask inside blobs of smooth noise (|n| > 1.5, sigma 8) within 20 px of the shadow
 boundary, then soften with sigma 2. Seeded per image.
 """
@@ -34,4 +35,7 @@ def perturb(mask, shadowed, mode, seed=0):
     if mode == "estimated":
         from eval.shadow_mask import estimate_mask
         return estimate_mask(shadowed)
+    if mode == "silt" or mode.startswith("det:"):
+        from eval.culane_apply import other_mask
+        return other_mask(shadowed, mode)
     raise ValueError(mode)

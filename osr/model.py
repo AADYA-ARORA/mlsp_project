@@ -100,11 +100,13 @@ class Block(nn.Module):
 class OSRNet(nn.Module):
     """mode: 'full' (A3), 'amp' (A2, g_P = 0), 'spatial' (A1). widths: encoder (c1, c2, c3), bottleneck c4."""
 
-    def __init__(self, mode="full", win=32, widths=(24, 48, 96, 192), blocks=(1, 1, 1, 1), overlap=False):
+    def __init__(self, mode="full", win=32, widths=(24, 48, 96, 192), blocks=(1, 1, 1, 1), overlap=False,
+                 in_ch=4, out_ch=3):
         super().__init__()
         c1, c2, c3, c4 = widths
         B = lambda c: Block(c, mode, win, overlap)
-        self.inc = nn.Conv2d(4, c1, 3, padding=1)
+        self.in_ch = in_ch
+        self.inc = nn.Conv2d(in_ch, c1, 3, padding=1)
         self.e1 = nn.ModuleList([B(c1) for _ in range(blocks[0])])
         self.d1 = nn.Conv2d(c1, c2, 3, stride=2, padding=1)
         self.e2 = nn.ModuleList([B(c2) for _ in range(blocks[1])])
@@ -118,7 +120,7 @@ class OSRNet(nn.Module):
         self.x2 = nn.ModuleList([B(c2) for _ in range(blocks[1])])
         self.u1 = nn.Conv2d(c2 + c1, c1, 1)
         self.x1 = nn.ModuleList([B(c1) for _ in range(blocks[0])])
-        self.out = nn.Conv2d(c1, 3, 3, padding=1)
+        self.out = nn.Conv2d(c1, out_ch, 3, padding=1)
 
     @staticmethod
     def _run(blocks, x, m):
@@ -131,21 +133,51 @@ class OSRNet(nn.Module):
         x = F.interpolate(x, size=skip.shape[2:], mode="bilinear", align_corners=False)
         return conv(torch.cat([x, skip], 1))
 
-    def forward(self, img, mask):
-        """img (B, 3, H, W) in [0, 1], mask (B, 1, H, W) in [0, 1] -> (B, 3, H, W)."""
-        x1 = self._run(self.e1, self.inc(torch.cat([img, mask], 1)), mask)
+    def features(self, img, mask):
+        x1 = self._run(self.e1, self.inc(torch.cat([img, mask], 1) if self.in_ch == 4 else img), mask)
         x2 = self._run(self.e2, self.d1(x1), mask)
         x3 = self._run(self.e3, self.d2(x2), mask)
         x4 = self._run(self.b, self.d3(x3), mask)
         y = self._run(self.x3, self._up(x4, x3, self.u3), mask)
         y = self._run(self.x2, self._up(y, x2, self.u2), mask)
         y = self._run(self.x1, self._up(y, x1, self.u1), mask)
-        return img + self.out(y)
+        return self.out(y)
+
+    def forward(self, img, mask):
+        """img (B, 3, H, W) in [0, 1], mask (B, 1, H, W) in [0, 1] -> (B, 3, H, W)."""
+        return img + self.features(img, mask)
 
 
-def build(variant, win=32, overlap=False):
-    mode, widths = VARIANTS[variant]
-    return OSRNet(mode, win, widths, overlap=overlap)
+DET_WIDTHS = (16, 32, 64, 128)
+
+
+class JointNet(nn.Module):
+    """Joint detection + removal (round 2): a small spatial U-Net predicts the shadow mask from the
+    image alone; the removal net (any variant) uses that mask. The external mask is ignored."""
+
+    self_mask = True
+
+    def __init__(self, removal):
+        super().__init__()
+        self.det = OSRNet("spatial", 32, DET_WIDTHS, in_ch=3, out_ch=1)
+        self.rem = removal
+
+    def mask_logits(self, img):
+        return self.det.features(img, torch.zeros_like(img[:, :1]))
+
+    def forward(self, img, mask=None):
+        return self.rem(img, torch.sigmoid(self.mask_logits(img)))
+
+
+def build(variant, win=32, overlap=False, widths=None, blocks=None, joint=False):
+    mode, w0 = VARIANTS[variant]
+    net = OSRNet(mode, win, tuple(widths or w0), tuple(blocks or (1, 1, 1, 1)), overlap=overlap)
+    return JointNet(net) if joint else net
+
+
+def build_cfg(cfg):
+    return build(cfg["variant"], cfg.get("win", 32), cfg.get("overlap", False), cfg.get("widths"), cfg.get("blocks"),
+                 cfg.get("joint", False))
 
 
 def n_params(m):

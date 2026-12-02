@@ -52,9 +52,9 @@ def load_method(a, device):
         from baselines.shadowformer import ShadowFormerB3
         return ShadowFormerB3(device=device)
     if a.method == "ckpt":
-        from osr.model import build
+        from osr.model import build_cfg
         ck = torch.load(a.ckpt, map_location=device, weights_only=False)
-        net = build(ck["cfg"]["variant"], ck["cfg"]["win"], ck["cfg"].get("overlap", False)).to(device).eval()
+        net = build_cfg(ck["cfg"]).to(device).eval()
         net.load_state_dict(ck["model"])
 
         @torch.no_grad()
@@ -62,6 +62,7 @@ def load_method(a, device):
             t = torch.from_numpy(x.transpose(2, 0, 1)).float()[None].to(device)
             mm = torch.from_numpy(np.asarray(m)).float()[None, None].to(device)
             return net(t, mm).clamp(0, 1)[0].permute(1, 2, 0).cpu().numpy().astype(np.float64)
+        run.self_mask = getattr(net, "self_mask", False)
         return run
     raise SystemExit(f"unknown method {a.method}")
 

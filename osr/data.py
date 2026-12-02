@@ -20,25 +20,34 @@ def render_records(split):
 
 
 class CropBank:
-    """All training crops as one uint8 tensor (N, 7, 192, 192) = shadow RGB, mask, clean RGB."""
+    """All training crops as one uint8 tensor (N, 7 or 8, 192, 192) = shadow RGB, mask, clean RGB
+    [, estimated mask]. data: 'v1' (original renderer), 'v2' (data/shadows_v2.py) or 'v1+v2' (both)."""
 
-    def __init__(self, device, types=None):
-        recs = [r for r in render_records("train") if r["ok"] and (types is None or r["type"] in types)]
-        arr = np.empty((len(recs), 7, 192, 192), np.uint8)
-        for i, r in enumerate(recs):
-            p = lambda k: os.path.join(SYNTH, "train_crops", k, r["name"] + ".png")
+    def __init__(self, device, types=None, data="v1", est=False):
+        recs = []
+        for v in data.split("+"):
+            root = SYNTH if v == "v1" else SYNTH + "_v2"
+            rr = render_records("train" if v == "v1" else "train_v2")
+            recs += [(root, r) for r in rr if r["ok"] and (types is None or r["type"] in types)]
+        arr = np.empty((len(recs), 8 if est else 7, 192, 192), np.uint8)
+        for i, (root, r) in enumerate(recs):
+            p = lambda k: os.path.join(root, "train_crops", k, r["name"] + ".png")
             arr[i, :3] = read_png(p("shadow")).transpose(2, 0, 1)
             arr[i, 3] = read_png(p("mask"))
-            arr[i, 4:] = read_png(p("clean")).transpose(2, 0, 1)
+            arr[i, 4:7] = read_png(p("clean")).transpose(2, 0, 1)
+            if est:
+                arr[i, 7] = read_png(p("est"))
         self.data = torch.from_numpy(arr).to(device)
         self.n = len(recs)
+        self.est = est
 
     def batch(self, gen, bs):
+        """-> shadow (B,3,h,w), mask (B,1,h,w), clean (B,3,h,w), estimated mask (B,1,h,w) or None."""
         idx = torch.randint(0, self.n, (bs,), generator=gen, device="cpu").to(self.data.device)
         x = self.data[idx].float() / 255.0
         flip = torch.rand(bs, generator=gen) < 0.5
         x[flip.to(x.device)] = x[flip.to(x.device)].flip(-1)
-        return x[:, :3], x[:, 3:4], x[:, 4:]
+        return x[:, :3], x[:, 3:4], x[:, 4:7], (x[:, 7:8] if self.est else None)
 
 
 def full_split(split, types=None):
