@@ -112,7 +112,7 @@ def main():
         ck = torch.load(last, map_location=device, weights_only=False)
         net.load_state_dict(ck["model"]); opt.load_state_dict(ck["opt"]); sched.load_state_dict(ck["sched"])
         step, t_spent, curve = ck["step"], ck.get("t_spent", 0.0), ck.get("curve", [])
-        gen.set_state(ck["gen"]); torch.set_rng_state(ck["torch_rng"]); torch.cuda.set_rng_state(ck["cuda_rng"])
+        gen.set_state(ck["gen"].cpu()); torch.set_rng_state(ck["torch_rng"].cpu()); torch.cuda.set_rng_state(ck["cuda_rng"].cpu())
         print(f"resumed at step {step}")
     print(f"{cfg['name']}: {cfg['variant']} params {n_params(net)} cfg {cfg}", flush=True)
 
