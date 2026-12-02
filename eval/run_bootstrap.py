@@ -29,12 +29,15 @@ def scores(tag, metric, split="test"):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--pairs", default="A3:A1,A3:A2,A3:B1,A3:B3")
+    ap.add_argument("--pairs", default="A3:A1,A3:A2,A3:B1,A3:B3,A3long:A1long,A2long:A1long,A3long:A2long")
     ap.add_argument("--metrics", default="psnr_in,ssim_in")
     a = ap.parse_args()
     rows = []
     for pair in a.pairs.split(","):
         x, y = pair.split(":")
+        if not (glob.glob(os.path.join(PI, f"{x}_s[0-9]_test.csv")) and glob.glob(os.path.join(PI, f"{y}_s[0-9]_test.csv"))):
+            print("skip", pair, "(no per-image results yet)")
+            continue
         for met in a.metrics.split(","):
             sx, nx = scores(x, met)
             sy, ny = scores(y, met)

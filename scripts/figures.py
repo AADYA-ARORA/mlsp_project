@@ -399,7 +399,33 @@ def fig_architecture():
     save(fig, "architecture")
 
 
-ALL = {f.__name__[4:]: f for f in (fig_architecture, fig_psnr_bars, fig_oracle_window, fig_culane, fig_mask_robust, fig_heldout,
+def fig_long():
+    """Test PSNR inside the shadow at 4,800 vs 20,000 iterations for A1/A2/A3 (mean ± std over seeds)."""
+    rows = [r for r in read("image_quality.csv") if r["split"] == "test" and r["mask_mode"] == "exact" and r["types"] == "all"]
+    a = agg(rows, lambda r: r["method"], "psnr_in")
+    if not any(v + "long" in a for v in ("A1", "A2", "A3")):
+        return
+    fig, ax = plt.subplots(figsize=(8, 5.4))
+    x = np.arange(3)
+    w = 0.38
+    for i, (suf, lab, alpha) in enumerate((("", "4,800 iterations", 0.45), ("long", "20,000 iterations", 1.0))):
+        for j, v in enumerate(("A1", "A2", "A3")):
+            t = a.get(v + suf)
+            if t is None:
+                continue
+            ax.bar(x[j] + (i - 0.5) * w, t[0], w * 0.92, yerr=t[1], color=COL[v], alpha=alpha,
+                   error_kw=dict(ecolor=INK, capsize=3), label=lab if j == 0 else None)
+            ax.text(x[j] + (i - 0.5) * w, t[0] + t[1] + 0.15, f"{t[0]:.2f}\n(n={t[2]})", ha="center", fontsize=12, color=INK)
+    lo = min(v[0] for k, v in a.items() if k in ("A1", "A2", "A3"))
+    ax.set_ylim(lo - 2, None)
+    ax.set_xticks(x, ["A1 spatial only", "A2 amplitude only", "A3 full"])
+    ax.set_ylabel("test PSNR inside shadow (dB)")
+    ax.legend(frameon=False, fontsize=13, loc="upper left")
+    ax.grid(axis="x", visible=False)
+    save(fig, "long_training")
+
+
+ALL = {f.__name__[4:]: f for f in (fig_long, fig_architecture, fig_psnr_bars, fig_oracle_window, fig_culane, fig_mask_robust, fig_heldout,
                                     fig_qualitative, fig_failure, fig_dataset)}
 
 if __name__ == "__main__":

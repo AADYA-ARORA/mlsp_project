@@ -76,6 +76,13 @@ class D:
         self.rt = {r["method"]: r for r in read("runtime.csv")}
         self.ms = {(r["data"], r["mask"]): r for r in read("mask_stats.csv")}
 
+    def long_sig(self):
+        """+1 if A3long > A1long significantly, -1 if lower, 0 otherwise / missing."""
+        b = self.boot.get(("A3long", "A1long", "psnr_in"))
+        if not b or int(b["seeds_a"]) < 3 or int(b["seeds_b"]) < 3:
+            return 0
+        return 1 if float(b["ci_lo"]) > 0 else (-1 if float(b["ci_hi"]) < 0 else 0)
+
     def p(self, m, f="psnr_in"):
         return self.iq[f].get(m)
 
@@ -319,6 +326,8 @@ def build(d):
          (f"{float(o['8']['phase_in']):.1f} → {float(o['global']['phase_in']):.1f} dB", {})],
         [("Shadowed input: ", {"bold": True}), (f"{float(o['8']['shadowed_in']):.1f} dB inside the shadow", {})],
         [("→ design choice: ", {"bold": True, "color": BLUE}), ("edit amplitude in short (32 px) windows; allow only a small, bounded phase edit.", {})],
+        [("Trained A3 did not follow the window trend: ", {"bold": True}),
+         (" / ".join(f"{d.p(m)[0]:.2f}" for m in ("A3w16", "A3", "A3w64", "A3wglobal") if d.p(m)) + " dB for 16 / 32 / 64 / global (test).", {})],
     ], size=17)
     k.notes(s, f"[{TEAM[1]}] Before training anything we asked what a Fourier edit could do in the best case. On validation images we "
                "take the shadowed image, split it into windows, and replace only the Fourier amplitude with the clean image's "
@@ -382,25 +391,35 @@ def build(d):
 
     # 7 image quality -----------------------------------------------------------
     s = k.slide()
-    k.title(s, "Learned removal wins; the Fourier branch adds little")
+    k.title(s, "Learned removal wins; Fourier edits pull ahead with more training" if d.long_sig() > 0
+            else "Learned removal wins; the Fourier branch adds little")
     k.chip(s, S3)
     k.fit_image(s, os.path.join(FIG, "psnr_bars.png"), 0.45, 1.3, 7.9, 4.4)
     b31, b32, b3b1, b3b3 = (d.boot.get(("A3", x, "psnr_in")) for x in ("A1", "A2", "B1", "B3"))
     a3, b1 = d.p("A3"), d.p("B1")
     k.stat(s, 8.6, 1.35, 4.25, f"{a3[0] - b1[0]:+.2f} dB" if a3 and b1 else "n/a", "A3 vs B1 (best classical) inside the shadow")
-    k.stat(s, 8.6, 3.05, 4.25, f"{float(b31['mean_diff']):+.2f} dB" if b31 else "n/a", "A3 vs A1 (no Fourier branch), same size", color="C0392B")
-    k.text(s, 0.55, 5.85, 12.3, 1.4, [
+    bl = d.boot.get(("A3long", "A1long", "psnr_in"))
+    k.stat(s, 8.6, 3.05, 4.25, f"{float(b31['mean_diff']):+.2f} dB" if b31 else "n/a", "A3 vs A1 (no Fourier branch) at 4,800 iterations", color="C0392B")
+    if bl:
+        k.stat(s, 8.6, 4.75, 4.25, f"{float(bl['mean_diff']):+.2f} dB", f"A3 vs A1 at 20,000 iterations ({bl['seeds_a']} seeds)",
+               color=BLUE if float(bl["ci_lo"]) > 0 else "C0392B")
+    k.text(s, 0.55, 5.5, 7.9, 1.9, [
         [("A3 − B1: ", {"bold": True}), (ci_text(b3b1), {})],
-        [("A3 − A1: ", {"bold": True}), (ci_text(b31), {}), ("   ·   A3 − A2: ", {"bold": True}), (ci_text(b32), {})],
+        [("A3 − A1 (4.8k): ", {"bold": True}), (ci_text(b31), {})],
+        [("A3 − A1 (20k): ", {"bold": True}), (ci_text(bl) if bl else "pending", {})],
     ], size=15)
-    k.text(s, 8.6, 4.75, 4.25, 1.0, f"{d.n_test} synthetic test images; learned models: mean ± std over 3 seeds", size=13, color=INK2)
+    k.text(s, 0.55, 5.05, 7.9, 0.5, f"{d.n_test} synthetic test images; learned models at 4,800 iterations: mean ± std over 3 seeds", size=13, color=INK2)
     k.notes(s, f"[{TEAM[2]}] Image quality on the {d.n_test} synthetic test images, measured inside the shadow. Doing nothing gives "
                f"{fmt(d.p('B0'))} dB. Classical relighting is a strong baseline at {fmt(d.p('B1'))} dB, the pretrained ShadowFormer gets "
                f"{fmt(d.p('B3'))}, and the FDA swap is actually worse than doing nothing, {fmt(d.p('B2'))}, because a patch "
                "from elsewhere doesn't match the road under the shadow. All three of our learned models reach about "
                f"{fmt(d.p('A3'))} dB, roughly {a3[0] - b1[0]:.1f} dB above relighting, and that gap is significant in a paired bootstrap. "
-               f"But the honest result is the second number: A3 versus the same-size spatial-only A1 is {ci_text(b31)}. "
-               "So on this data the learned correction is what helps; the Fourier branch itself does not add measurable quality.")
+               f"The more interesting comparison is A3 versus the same-size spatial-only A1. At our planned 4,800 iterations it is "
+               f"{ci_text(b31)}: no difference. "
+               + (f"But all models were still improving, so we also trained for 20,000 iterations: there A3 minus A1 is {ci_text(bl)}. "
+                  + ("So with enough training the Fourier edits do help; at the short budget the spatial branch alone catches up."
+                     if d.long_sig() > 0 else "So even with longer training the Fourier branch does not add measurable quality."
+                     if d.long_sig() == 0 else "So with longer training the spatial model is better.") if bl else ""))
 
     # 8 qualitative -----------------------------------------------------------
     s = k.slide()
@@ -417,20 +436,20 @@ def build(d):
 
     # 9 ablations -----------------------------------------------------------
     s = k.slide()
-    k.title(s, "Ablations: window size, mask quality, unseen types")
+    k.title(s, "Ablations: training length, mask quality, unseen types")
     k.chip(s, S3)
-    k.fit_image(s, os.path.join(FIG, "window_ablation.png"), 0.35, 1.3, 4.2, 3.4)
+    k.fit_image(s, os.path.join(FIG, "long_training.png"), 0.35, 1.3, 4.2, 3.4)
     k.fit_image(s, os.path.join(FIG, "mask_robustness.png"), 4.6, 1.3, 4.4, 3.4)
     k.fit_image(s, os.path.join(FIG, "heldout_types.png"), 9.05, 1.3, 4.0, 3.4)
-    for x, t in ((0.4, "Window size (A3, test)"), (4.65, "Mask given to the method"), (9.1, "Train on 2 types, test on the 3rd")):
+    for x, t in ((0.4, "4,800 vs 20,000 iterations"), (4.65, "Mask given to the method"), (9.1, "Train on 2 types, test on the 3rd")):
         k.text(s, x, 4.75, 4.2, 0.4, t, size=15, bold=True)
     w = {m: d.p(m) for m in ("A3w16", "A3", "A3w64", "A3wglobal", "A3ov")}
     rob = agg([r for r in d.iq_rows if r["split"] == "test" and r["types"] == "all"], lambda r: (r["method"], r["mask_mode"]), "psnr_in")
     ho = {(r["method"], r["types"]): float(r["psnr_in"]) for r in d.iq_rows if r["split"] == "test" and r["types"] != "all"}
     ho_drop = [ho[("A3", t)] - ho[("A3no" + t, t)] for t in ("tree", "vehicle", "pole") if ("A3", t) in ho and ("A3no" + t, t) in ho]
     k.text(s, 0.4, 5.15, 4.1, 2.2, [
-        f"16 / 32 / 64 / global: {' / '.join(f'{w[m][0]:.2f}' if w[m] else 'n/a' for m in ('A3w16', 'A3', 'A3w64', 'A3wglobal'))} dB",
-        f"50%-overlap windows: {fmt(w['A3ov'])} dB",
+        f"20k: A1 {fmt(d.p('A1long'))}, A2 {fmt(d.p('A2long'))}, A3 {fmt(d.p('A3long'))} dB",
+        f"window size 16 / 32 / 64 / global: {' / '.join(f'{w[m][0]:.2f}' if w[m] else 'n/a' for m in ('A3w16', 'A3', 'A3w64', 'A3wglobal'))} dB (flat)",
     ], size=14)
     k.text(s, 4.65, 5.15, 4.3, 2.2, [
         f"A3: exact {fmt(rob.get(('A3', 'exact')))} → estimated {fmt(rob.get(('A3', 'estimated')))} dB",
@@ -440,8 +459,9 @@ def build(d):
         (f"unseen type vs seen: {-np.mean(ho_drop):+.2f} dB on average for A3" if ho_drop else "n/a"),
         "(seed 0; trained on 2 of 3 types)",
     ], size=14)
-    k.notes(s, f"[{TEAM[2]}] Three ablations. Left: window size. The oracle predicted short windows are best; for the trained model "
-               f"the differences are small: {', '.join(f'{m} {fmt(w[m])}' for m in w if w[m])} dB. Middle: our biggest assumption is a "
+    k.notes(s, f"[{TEAM[2]}] Three ablations. Left: training length. At 20,000 iterations A1 reaches {fmt(d.p('A1long'))}, A2 "
+               f"{fmt(d.p('A2long'))} and A3 {fmt(d.p('A3long'))} dB. Window size, which the oracle said should matter, made little "
+               f"difference for the trained model: {', '.join(f'{m} {fmt(w[m])}' for m in w if w[m])} dB (A3ov = overlapping windows). Middle: our biggest assumption is a "
                "perfect mask. Eroding, dilating or adding noise to the mask costs every method, and the mask estimated from the image "
                f"costs the most: A3 drops from {fmt(rob.get(('A3', 'exact')))} to {fmt(rob.get(('A3', 'estimated')))} dB. Right: training on "
                "two shadow types and testing on the third checks whether the model only learned our renderer's shapes: "
@@ -515,7 +535,9 @@ def build(d):
         [("What we found", {"bold": True, "color": AMBER, "size": 22})],
         [(f"Learned removal beats every baseline inside synthetic shadows ({fmt(d.p('A3'))} vs {fmt(d.p('B1'))} dB for relighting).", {"color": WHITE})],
         [("The oracle confirms the signal model: in short windows a shadow is an amplitude edit.", {"color": WHITE})],
-        [("But a same-size spatial network does as well: the Fourier branch is not what drives the gain here.", {"color": WHITE})],
+        [(("At 4,800 iterations a same-size spatial network ties; with 20k iterations the Fourier variants lead "
+           f"(A3 − A1 {float(d.boot[('A3long', 'A1long', 'psnr_in')]['mean_diff']):+.2f} dB, significant)." if d.long_sig() > 0 else
+           "A same-size spatial network does as well: the Fourier branch is not what drives the gain here."), {"color": WHITE})],
         [("Downstream: with an exact mask, removal recovers lane F1 (controlled test); with our estimated masks it lowers F1 on real shadows.", {"color": WHITE})],
         [(f"A3 runs at {float(d.rt['A3']['fps']):.0f} FPS at 640×360 on one GPU." if "A3" in d.rt else "", {"color": WHITE})],
     ], size=17)
