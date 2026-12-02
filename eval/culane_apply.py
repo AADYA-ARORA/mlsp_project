@@ -8,6 +8,7 @@ Then: python -m eval.run_culane --img_root runs/culane_out/<tag> --img_ext png -
 
 Usage: python -m eval.culane_apply --list data/splits/culane_shadow_300.txt --method ckpt --ckpt ... --tag A3_s0
        [--mask yolo_excl]  (S13: estimated mask minus YOLOP vehicle boxes)
+       [--src_root runs/culane_synth/shadow --src_ext png --mask_dir runs/culane_synth/mask]  (controlled test)
 """
 import argparse
 import os
@@ -51,6 +52,9 @@ def main():
     ap.add_argument("--ckpt", default=None)
     ap.add_argument("--beta", type=float, default=0.05)
     ap.add_argument("--mask", default="est")
+    ap.add_argument("--src_root", default=CULANE, help="input frames (default: raw CULane)")
+    ap.add_argument("--src_ext", default="jpg")
+    ap.add_argument("--mask_dir", default=None, help="known full-res masks <rel>.png (eval/culane_synth.py)")
     ap.add_argument("--device", default="cuda")
     a = ap.parse_args()
     names = [l.split()[0].lstrip("/") for l in open(a.list) if l.strip()]
@@ -65,11 +69,14 @@ def main():
             if a.mask == "yolo_excl":
                 from eval.yolop_wrapper import YOLOP
                 yolop = YOLOP(device=a.device)
-        full = np.asarray(Image.open(os.path.join(CULANE, rel)).convert("RGB"), dtype=np.float64) / 255.0
+        full = np.asarray(Image.open(os.path.join(a.src_root, rel[:-3] + a.src_ext)).convert("RGB"), dtype=np.float64) / 255.0
         H, W = full.shape[:2]
         small = np.asarray(Image.fromarray(np.round(full * 255).astype(np.uint8)).resize((W // 2, H // 2), Image.BOX),
                            dtype=np.float64) / 255.0
-        m = get_mask(small, rel, a.mask, yolop)
+        if a.mask_dir:
+            m = np.asarray(Image.open(os.path.join(a.mask_dir, rel[:-3] + "png")).resize((W // 2, H // 2), Image.BOX)) / 255.0
+        else:
+            m = get_mask(small, rel, a.mask, yolop)
         if (m >= 0.5).any():
             corr = f(small, m) - small
             up = np.stack([np.asarray(Image.fromarray(corr[..., c].astype(np.float32)).resize((W, H), Image.BILINEAR))
