@@ -1,0 +1,38 @@
+{
+ "source": "data/lists/bdd_val_clearday_1764.txt",
+ "n_source": 1764,
+ "n_removed": 84,
+ "removed_reasons": {
+  "no_place:pole": 1,
+  "no_place:tree": 13,
+  "road<1%": 70
+ },
+ "n_kept": 1680,
+ "counts": {
+  "test": 288,
+  "val": 194,
+  "train": 1198
+ },
+ "train_crops": 4792,
+ "seeds": {
+  "split": 0,
+  "render": 20261202,
+  "probe": 7
+ },
+ "size": [
+  640,
+  360
+ ],
+ "crop": 192,
+ "min_road_frac": 0.01,
+ "k_range": [
+  0.3,
+  0.6
+ ],
+ "blue_extra": 0.1,
+ "types": [
+  "tree",
+  "vehicle",
+  "pole"
+ ]
+}
