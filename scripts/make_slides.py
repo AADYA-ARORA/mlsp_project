@@ -148,7 +148,9 @@ class Deck:
         return tb
 
     def title(self, s, t, sub=None, dark=False):
-        self.text(s, 0.55, 0.32, 10.2, 0.9, t, size=30, bold=True, color=WHITE if dark else INK, name="Title")
+        backup = len(t) > 1 and t[0] == "B" and t[1].isdigit()
+        self.text(s, 0.55, 0.32, 12.3 if backup else 10.2, 0.9, t, size=24 if backup else 30, bold=True,
+                  color=WHITE if dark else INK, name="Title")
         if sub:
             self.text(s, 0.55, 1.12, 11.3, 0.5, sub, size=18, color="C9CBCF" if dark else INK2)
 
@@ -391,10 +393,10 @@ def build(d):
 
     # 7 image quality -----------------------------------------------------------
     s = k.slide()
-    k.title(s, "Learned removal wins; Fourier edits pull ahead with more training" if d.long_sig() > 0
+    k.title(s, "Learned removal wins; Fourier edits lead at 20k" if d.long_sig() > 0
             else "Learned removal wins; the Fourier branch adds little")
     k.chip(s, S3)
-    k.fit_image(s, os.path.join(FIG, "psnr_bars.png"), 0.45, 1.3, 7.9, 4.4)
+    k.fit_image(s, os.path.join(FIG, "psnr_bars.png"), 0.45, 1.3, 7.9, 3.85)
     b31, b32, b3b1, b3b3 = (d.boot.get(("A3", x, "psnr_in")) for x in ("A1", "A2", "B1", "B3"))
     a3, b1 = d.p("A3"), d.p("B1")
     k.stat(s, 8.6, 1.35, 4.25, f"{a3[0] - b1[0]:+.2f} dB" if a3 and b1 else "n/a", "A3 vs B1 (best classical) inside the shadow")
@@ -403,21 +405,23 @@ def build(d):
     if bl:
         k.stat(s, 8.6, 4.75, 4.25, f"{float(bl['mean_diff']):+.2f} dB", f"A3 vs A1 at 20,000 iterations ({bl['seeds_a']} seeds)",
                color=BLUE if float(bl["ci_lo"]) > 0 else "C0392B")
-    k.text(s, 0.55, 5.5, 7.9, 1.9, [
+    k.text(s, 0.55, 5.6, 7.9, 1.8, [
         [("A3 − B1: ", {"bold": True}), (ci_text(b3b1), {})],
         [("A3 − A1 (4.8k): ", {"bold": True}), (ci_text(b31), {})],
         [("A3 − A1 (20k): ", {"bold": True}), (ci_text(bl) if bl else "pending", {})],
-    ], size=15)
-    k.text(s, 0.55, 5.05, 7.9, 0.5, f"{d.n_test} synthetic test images; learned models at 4,800 iterations: mean ± std over 3 seeds", size=13, color=INK2)
+        [("A2 − A1 (20k): ", {"bold": True}), (ci_text(d.boot.get(("A2long", "A1long", "psnr_in"))), {})],
+    ], size=14)
+    k.text(s, 0.55, 5.18, 7.9, 0.5, f"{d.n_test} synthetic test images; learned models at 4,800 iterations: mean ± std over 3 seeds", size=13, color=INK2)
     k.notes(s, f"[{TEAM[2]}] Image quality on the {d.n_test} synthetic test images, measured inside the shadow. Doing nothing gives "
                f"{fmt(d.p('B0'))} dB. Classical relighting is a strong baseline at {fmt(d.p('B1'))} dB, the pretrained ShadowFormer gets "
-               f"{fmt(d.p('B3'))}, and the FDA swap is actually worse than doing nothing, {fmt(d.p('B2'))}, because a patch "
-               "from elsewhere doesn't match the road under the shadow. All three of our learned models reach about "
+               f"{fmt(d.p('B3'))}, and the FDA swap is worse than doing nothing. All three of our learned models reach about "
                f"{fmt(d.p('A3'))} dB, roughly {a3[0] - b1[0]:.1f} dB above relighting, and that gap is significant in a paired bootstrap. "
                f"The more interesting comparison is A3 versus the same-size spatial-only A1. At our planned 4,800 iterations it is "
                f"{ci_text(b31)}: no difference. "
                + (f"But all models were still improving, so we also trained for 20,000 iterations: there A3 minus A1 is {ci_text(bl)}. "
-                  + ("So with enough training the Fourier edits do help; at the short budget the spatial branch alone catches up."
+                  + (f"and amplitude-only A2 minus A1 is {ci_text(d.boot.get(('A2long', 'A1long', 'psnr_in')))}. So with enough training "
+                     "the Fourier amplitude edits do help, as the oracle predicted, and the extra phase edit does not. One caveat: "
+                     f"seed-to-seed spread at 20k is large (A1 {fmt(d.p('A1long'))} dB), and three seeds is a small sample."
                      if d.long_sig() > 0 else "So even with longer training the Fourier branch does not add measurable quality."
                      if d.long_sig() == 0 else "So with longer training the spatial model is better.") if bl else ""))
 
@@ -428,11 +432,9 @@ def build(d):
     k.fit_image(s, os.path.join(FIG, "qualitative.png"), 0.45, 1.25, 12.4, 5.7)
     k.text(s, 0.55, 6.95, 12, 0.4, "Rows: test images at the 20th / 40th / 60th / 80th percentile of A3's inside-shadow PSNR (fixed rule, not hand-picked). "
                                    "Crops around the shadow; yellow = mask.", size=13, color=INK2)
-    k.notes(s, f"[{TEAM[2]}] These four test images are not hand-picked: they sit at the 20th, 40th, 60th and 80th percentile of "
-               "A3's score. Relighting leaves visible edges and colour casts where the shadow covers different materials; "
-               "ShadowFormer softens the shadow but shifts colours, since it was trained on a different dataset; A3 mostly "
-               "removes the shadow but can leave a faint band, like the overpass shadow in the first row, where relighting "
-               "happens to do better.")
+    k.notes(s, f"[{TEAM[2]}] These images are picked by rule, at the 20th to 80th percentile of A3's score. Relighting leaves "
+               "edges and colour casts; ShadowFormer shifts colours; A3 mostly removes the shadow but can leave a faint band, as in "
+               "the first row, where relighting does better.")
 
     # 9 ablations -----------------------------------------------------------
     s = k.slide()
@@ -462,7 +464,7 @@ def build(d):
     k.notes(s, f"[{TEAM[2]}] Three ablations. Left: training length. At 20,000 iterations A1 reaches {fmt(d.p('A1long'))}, A2 "
                f"{fmt(d.p('A2long'))} and A3 {fmt(d.p('A3long'))} dB. Window size, which the oracle said should matter, made little "
                f"difference for the trained model: {', '.join(f'{m} {fmt(w[m])}' for m in w if w[m])} dB (A3ov = overlapping windows). Middle: our biggest assumption is a "
-               "perfect mask. Eroding, dilating or adding noise to the mask costs every method, and the mask estimated from the image "
+               "perfect mask. Any mask error costs every method, and the estimated mask "
                f"costs the most: A3 drops from {fmt(rob.get(('A3', 'exact')))} to {fmt(rob.get(('A3', 'estimated')))} dB. Right: training on "
                "two shadow types and testing on the third checks whether the model only learned our renderer's shapes: "
                + (f"unseen minus seen is {-np.mean(ho_drop):+.2f} dB on average for A3, "
@@ -535,8 +537,9 @@ def build(d):
         [("What we found", {"bold": True, "color": AMBER, "size": 22})],
         [(f"Learned removal beats every baseline inside synthetic shadows ({fmt(d.p('A3'))} vs {fmt(d.p('B1'))} dB for relighting).", {"color": WHITE})],
         [("The oracle confirms the signal model: in short windows a shadow is an amplitude edit.", {"color": WHITE})],
-        [(("At 4,800 iterations a same-size spatial network ties; with 20k iterations the Fourier variants lead "
-           f"(A3 − A1 {float(d.boot[('A3long', 'A1long', 'psnr_in')]['mean_diff']):+.2f} dB, significant)." if d.long_sig() > 0 else
+        [(("At 4,800 iterations a same-size spatial network ties; with 20k iterations Fourier amplitude edits lead "
+           f"(A2 − A1 {float(d.boot[('A2long', 'A1long', 'psnr_in')]['mean_diff']):+.2f} dB, A3 − A1 "
+           f"{float(d.boot[('A3long', 'A1long', 'psnr_in')]['mean_diff']):+.2f} dB)." if d.long_sig() > 0 else
            "A same-size spatial network does as well: the Fourier branch is not what drives the gain here."), {"color": WHITE})],
         [("Downstream: with an exact mask, removal recovers lane F1 (controlled test); with our estimated masks it lowers F1 on real shadows.", {"color": WHITE})],
         [(f"A3 runs at {float(d.rt['A3']['fps']):.0f} FPS at 640×360 on one GPU." if "A3" in d.rt else "", {"color": WHITE})],
@@ -546,7 +549,7 @@ def build(d):
         [("Needs a mask; our brightness estimator is poor "
           + (f"(IoU {float(d.ms[('synthetic_val', 'est')]['iou']):.2f} on val)" if ("synthetic_val", "est") in d.ms else "") + ".", {"color": WHITE})],
         [("Synthetic shadows are simpler than real ones (no soft sun, no shadows on cars), and YOLOP was barely affected by them.", {"color": WHITE})],
-        [("Dataset regenerated from the spec (84 removed instead of 71); lr sweep picked the top of its grid.", {"color": WHITE})],
+        [("Seed variance at 20k iterations is large; 3 seeds only. Dataset regenerated from the spec (84 removed, not 71); lr sweep picked the top of its grid.", {"color": WHITE})],
         [("Next: ", {"bold": True, "color": AMBER}), ("a learned shadow detector for the mask, training on real paired shadow data.", {"color": WHITE})],
     ], size=17)
     k.notes(s, f"[{TEAM[3]}] To sum up. Learned shadow removal clearly beats classical and pretrained baselines on our synthetic shadows, "

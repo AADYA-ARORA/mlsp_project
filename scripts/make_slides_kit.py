@@ -38,12 +38,16 @@ def main():
           "windowed rfft2 → bounded amplitude/phase edit → irfft2, inside a small U-Net.")
     slide(7, "Image quality", "results/figures/psnr_bars.png",
           [f"PSNR in: A3 {fmt(d.p('A3'))}, A1 {fmt(d.p('A1'))}, A2 {fmt(d.p('A2'))}, B1 {fmt(d.p('B1'))}, B3 {fmt(d.p('B3'))}, B0 {fmt(d.p('B0'))}",
-           f"A3 − B1: {ci_text(b('A3', 'B1'))}", f"A3 − A1: {ci_text(b('A3', 'A1'))}"],
-          "learned removal beats every baseline; the Fourier branch does not beat a same-size spatial net.")
+           f"A3 − B1: {ci_text(b('A3', 'B1'))}", f"A3 − A1 (4.8k iters): {ci_text(b('A3', 'A1'))}",
+           f"20k iters: A1 {fmt(d.p('A1long'))}, A2 {fmt(d.p('A2long'))}, A3 {fmt(d.p('A3long'))}; "
+           f"A2 − A1 {ci_text(b('A2long', 'A1long'))}; A3 − A1 {ci_text(b('A3long', 'A1long'))}"],
+          "learned removal beats every baseline; at the planned budget the Fourier branch ties a same-size spatial net"
+          + (", but with 20k iterations Fourier amplitude edits lead (large seed variance, 3 seeds)." if d.long_sig() > 0 else "."))
     slide(8, "Qualitative", "results/figures/qualitative.png", ["rows = 20/40/60/80th percentile of A3 PSNR"], "outputs shown by a fixed rule.")
     slide(9, "Ablations", "results/figures/window_ablation.png, mask_robustness.png, heldout_types.png",
           [f"windows 16/32/64/global: {', '.join(fmt(d.p(m)) for m in ('A3w16', 'A3', 'A3w64', 'A3wglobal'))}",
-           f"overlap windows: {fmt(d.p('A3ov'))}"], "see backup tables B7–B9.")
+           f"overlap windows: {fmt(d.p('A3ov'))}"],
+          "window size and overlap barely matter for the trained model; mask errors hurt every method; unseen shadow types cost little.")
     cs = lambda m: d.f1("csynth", m)
     slide(10, "Downstream", "results/figures/culane_delta.png",
           [f"CULane shadow_300 F1: raw {fmt(d.f1('shadow_300', 'raw'))}, A3 {fmt(d.f1('shadow_300', 'A3'))}, B1 {fmt(d.f1('shadow_300', 'B1'))}",
