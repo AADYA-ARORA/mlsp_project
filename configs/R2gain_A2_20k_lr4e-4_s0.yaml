@@ -1,0 +1,7 @@
+name: R2gain_A2_20k_lr4e-4_s0
+variant: A2
+lr: 4.0e-4
+seed: 0
+iters: 20000
+val_every: 2500
+out_mode: gain

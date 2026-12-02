@@ -7,11 +7,13 @@ val_every (0 = off; else val PSNR_in every N iters, saved as 'curve' in the resu
 Round 2: data (v1 | v2 | v1+v2 training renders), mask_aug (degraded / estimated input masks, osr/maskaug.py;
 p_est, p_deg), joint (JointNet: predicts its own mask; mask loss weight mask_w, BCE + soft Dice vs the
 rendered mask; for the first 30% of training some samples still get the true mask, decaying from 50%
-to 0), widths / blocks (larger models).
+to 0), widths / blocks (larger models), clip (grad-norm clipping, 0 = off), warmup (linear lr warm-up
+iterations before the cosine decay, 0 = off), out_mode (add | gain: multiplicative gain in linear RGB).
 At the end: final val metrics -> results/<name>.json and a row in results/train_runs.csv.
 """
 import csv
 import json
+import math
 import os
 import random
 import sys
@@ -30,7 +32,7 @@ from osr.model import build_cfg, n_params
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DEFAULTS = dict(win=32, overlap=False, iters=4800, batch=8, weight_decay=1e-4, train_types=None, val_types=None, ckpt_every=500,
                 val_every=0, data="v1", mask_aug=False, p_est=0.2, p_deg=0.6, joint=False, mask_w=0.1,
-                widths=None, blocks=None)
+                widths=None, blocks=None, clip=0.0, warmup=0, out_mode="add")
 RUN_FIELDS = ["name", "variant", "win", "lr", "seed", "iters", "train_types", "params", "val_n",
               "val_psnr_in", "val_psnr_all", "val_ssim_in", "val_rmse_in", "minutes"]
 
@@ -85,7 +87,12 @@ def main():
 
     net = build_cfg(cfg).to(device)
     opt = torch.optim.AdamW(net.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg["iters"])
+    if cfg["warmup"]:
+        wu, T = cfg["warmup"], cfg["iters"]
+        sched = torch.optim.lr_scheduler.LambdaLR(
+            opt, lambda s: (s + 1) / wu if s < wu else 0.5 * (1 + math.cos(math.pi * (s - wu) / max(1, T - wu))))
+    else:
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=cfg["iters"])
     gen = torch.Generator().manual_seed(cfg["seed"])
     step, t_spent, curve = 0, 0.0, []
     last = os.path.join(run, "last.pt")
@@ -119,6 +126,8 @@ def main():
             loss, parts = osr_loss(net(x, m_in), c)
         opt.zero_grad(set_to_none=True)
         loss.backward()
+        if cfg["clip"]:
+            torch.nn.utils.clip_grad_norm_(net.parameters(), cfg["clip"])
         opt.step(); sched.step(); step += 1
         if step % 100 == 0:
             print(f"step {step} loss {loss.item():.4f} " + " ".join(f"{k} {v:.4f}" for k, v in parts.items()), flush=True)
