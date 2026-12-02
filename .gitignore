@@ -19,3 +19,4 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 wandb/
+!results/demo/poster.png

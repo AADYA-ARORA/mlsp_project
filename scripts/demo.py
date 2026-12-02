@@ -146,8 +146,14 @@ def main():
     h = max(f.shape[0] for f in frames)
     for i, f in enumerate(frames):
         canvas = np.full((h + h % 2, W, 3), 20, np.uint8)
-        canvas[: f.shape[0], : f.shape[1]] = f
+        y0 = (canvas.shape[0] - f.shape[0]) // 2
+        canvas[y0: y0 + f.shape[0], : f.shape[1]] = f
+        if i == n1 // 2:  # poster frame for the slide deck
+            Image.fromarray(canvas).resize((1280, canvas.shape[0] * 1280 // W)).save(os.path.join(out_dir, "poster.png"))
         Image.fromarray(canvas).save(os.path.join(tmp, f"{i:05d}.png"))
+    for f in os.listdir(tmp):
+        if int(f[:5]) >= len(frames):
+            os.remove(os.path.join(tmp, f))
     out = os.path.join(out_dir, "osr_demo.mp4")
     subprocess.run([FF, "-y", "-loglevel", "error", "-framerate", "6", "-i", os.path.join(tmp, "%05d.png"),
                     "-vf", "scale=1280:-2", "-c:v", "libopenh264", "-b:v", "3M", "-pix_fmt", "yuv420p", out], check=True)
