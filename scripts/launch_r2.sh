@@ -18,10 +18,11 @@ for kind in "$@"; do for s in $SEEDS; do
     L)     if [ "$V" = A1 ]; then extra="widths: [41, 82, 164, 328]"; else extra="widths: [38, 75, 150, 300]"; fi ;;
     *)     extra="${EXTRA:?}" ;;
   esac
-  n=R2${kind}_${V}_${IT}k_lr${LR/.0/}_s$s
+  n=R2${kind}${NT:-}_${V}_${IT}k_lr${LR/.0/}_s$s
   [ -f runs/$n/DONE ] && continue
-  printf "name: $n\nvariant: $V\nlr: $LR\nseed: $s\niters: ${IT}000\nval_every: $VE\n$extra\n" > configs/$n.yaml
-  for c in ${BASE_EXTRA:-}; do echo "$c" >> configs/$n.yaml; done
+  [ -f configs/$n.yaml ] && [ "${REUSE:-}" = 1 ] || printf "name: $n\nvariant: $V\nlr: $LR\nseed: $s\niters: ${IT}000\nval_every: $VE\n$extra\n" > configs/$n.yaml
+  [ "${NT:-}" = g ] && echo "out_mode: gain" >> configs/$n.yaml
+  [ "${NT:-}" = c ] && printf "clip: 1.0\nwarmup: 1000\n" >> configs/$n.yaml
   g=${G[$((i % ${#G[@]}))]}; i=$((i+1)); mkdir -p runs/$n
   tmux has-session -t $n 2>/dev/null && continue
   tmux new-session -d -s $n "CUDA_VISIBLE_DEVICES=$g bash scripts/train.sh configs/$n.yaml 2>&1 | tee -a runs/$n/log.txt"

@@ -1,0 +1,8 @@
+name: R2clip_A1_50k_lr4e-4_s0
+variant: A1
+lr: 4.0e-4
+seed: 0
+iters: 50000
+val_every: 5000
+clip: 1.0
+warmup: 1000

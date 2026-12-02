@@ -1,0 +1,9 @@
+name: R2Lc_A1_20k_lr4e-4_s0
+variant: A1
+lr: 4.0e-4
+seed: 0
+iters: 20000
+val_every: 2500
+widths: [41, 82, 164, 328]
+clip: 1.0
+warmup: 1000
