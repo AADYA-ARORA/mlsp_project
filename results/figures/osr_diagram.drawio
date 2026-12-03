@@ -1,0 +1,175 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="pipeline" name="Pipeline">
+    <mxGraphModel dx="1400" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="700" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t" value="Fourier-Domain Shadow Removal for Driving Scenes: pipeline" style="text;html=1;fontSize=24;fontStyle=1;fontColor=#22262B;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="900" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="g1" value="1. DATA" style="text;html=1;fontSize=13;fontStyle=1;fontColor=#8A8F98;align=left;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="200" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="bdd" value="&lt;b&gt;BDD100K&lt;/b&gt;&lt;br&gt;1,764 clear-day images&lt;br&gt;&amp;rarr; 1,680 kept&lt;br&gt;split 1,198 / 194 / 288" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F3F5;strokeColor=#C9CED6;fontSize=14;fontColor=#22262B;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="110" width="220" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="rend" value="&lt;b&gt;Shadow renderer (linear RGB)&lt;/b&gt;&lt;br&gt;I' = I &amp;middot; (1 &amp;minus; M(1 &amp;minus; k))&lt;br&gt;tree &amp;middot; vehicle &amp;middot; pole/overpass&lt;br&gt;soft penumbra, k 0.3&amp;ndash;0.6" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F3F5;strokeColor=#C9CED6;fontSize=14;fontColor=#22262B;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="320" y="110" width="250" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="pair" value="&lt;b&gt;Training pair&lt;/b&gt;&lt;br&gt;shadowed image + mask M&lt;br&gt;target = clean image" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F3F5;strokeColor=#C9CED6;fontSize=14;fontColor=#22262B;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="630" y="110" width="220" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="bdd" target="rend">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="rend" target="pair">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="g2" value="2. MODEL" style="text;html=1;fontSize=13;fontStyle=1;fontColor=#8A8F98;align=left;" vertex="1" parent="1">
+          <mxGeometry x="910" y="80" width="200" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="model" value="&lt;b&gt;Ours: U-Net with windowed Fourier amplitude edits&lt;/b&gt;&lt;br&gt;32&amp;times;32 windows &amp;rarr; FFT &amp;rarr; scale |F| &amp;rarr; inverse FFT&lt;br&gt;1.81M parameters &amp;middot; 61 FPS at 640&amp;times;360&lt;br&gt;output = input + predicted correction" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2B7BD6;strokeColor=#1D5FAA;fontSize=14;fontColor=#FFFFFF;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="910" y="110" width="330" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="pair" target="model">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="out" value="&lt;b&gt;Shadow-free image&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2B705;strokeColor=#C99600;fontSize=15;fontColor=#22262B;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1300" y="130" width="200" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="model" target="out">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="g3" value="3. EVALUATION" style="text;html=1;fontSize=13;fontStyle=1;fontColor=#8A8F98;align=left;" vertex="1" parent="1">
+          <mxGeometry x="40" y="290" width="200" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="ev1" value="&lt;b&gt;Image quality&lt;/b&gt;&lt;br&gt;PSNR / SSIM / RMSE&lt;br&gt;inside &amp;amp; outside the shadow&lt;br&gt;original + hard (dark) shadows" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2B7BD6;strokeWidth=2;fontSize=14;fontColor=#22262B;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="40" y="320" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="ev2" value="&lt;b&gt;Vehicle &amp;amp; road detection (YOLOP)&lt;/b&gt;&lt;br&gt;drivable-area mIoU, vehicle mAP&lt;br&gt;phantom obstacles, missed cars" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2B7BD6;strokeWidth=2;fontSize=14;fontColor=#22262B;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="380" y="320" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="ev3" value="&lt;b&gt;Lane detection (UFLDv2)&lt;/b&gt;&lt;br&gt;CULane lane F1&lt;br&gt;real shadow + normal frames&lt;br&gt;(normal = do-no-harm check)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2B7BD6;strokeWidth=2;fontSize=14;fontColor=#22262B;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="720" y="320" width="300" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="base" value="&lt;b&gt;Compared against (same mask)&lt;/b&gt;&lt;br&gt;B1 classical relighting &amp;middot; B2 Fourier swap&lt;br&gt;B3 ShadowFormer (pretrained)&lt;br&gt;A1 spatial-only &amp;middot; A3 amplitude + phase" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F3F5;strokeColor=#C9CED6;fontSize=14;fontColor=#22262B;arcSize=12;" vertex="1" parent="1">
+          <mxGeometry x="1060" y="320" width="330" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#8A8F98;strokeWidth=2;dashed=1;endArrow=block;endFill=1;" edge="1" parent="1" source="out" target="ev3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1400" y="260" />
+              <mxPoint x="870" y="260" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#8A8F98;strokeWidth=2;dashed=1;endArrow=block;endFill=1;" edge="1" parent="1" source="out" target="ev2">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1400" y="260" />
+              <mxPoint x="530" y="260" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#8A8F98;strokeWidth=2;dashed=1;endArrow=block;endFill=1;" edge="1" parent="1" source="out" target="ev1">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1400" y="260" />
+              <mxPoint x="190" y="260" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="fourierblock" name="Model">
+    <mxGraphModel dx="1400" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="800" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="t2" value="Ours: a small U-Net whose blocks edit windowed Fourier amplitudes" style="text;html=1;fontSize=24;fontStyle=1;fontColor=#22262B;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="1000" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="in" value="&lt;b&gt;Input&lt;/b&gt;&lt;br&gt;shadowed RGB&lt;br&gt;+ shadow mask" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F1F3F5;strokeColor=#C9CED6;fontSize=14;fontColor=#22262B;" vertex="1" parent="1">
+          <mxGeometry x="40" y="120" width="140" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="enc1" value="Block 24" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE9F9;strokeColor=#2B7BD6;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="230" y="130" width="110" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="enc2" value="Block 48" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE9F9;strokeColor=#2B7BD6;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="330" y="230" width="110" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="enc3" value="Block 96" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE9F9;strokeColor=#2B7BD6;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="430" y="330" width="110" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="mid" value="Block 192" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2B7BD6;strokeColor=#1D5FAA;fontColor=#FFFFFF;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="560" y="430" width="120" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="dec3" value="Block 96" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE9F9;strokeColor=#2B7BD6;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="700" y="330" width="110" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="dec2" value="Block 48" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE9F9;strokeColor=#2B7BD6;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="800" y="230" width="110" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="dec1" value="Block 24" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE9F9;strokeColor=#2B7BD6;fontSize=14;" vertex="1" parent="1">
+          <mxGeometry x="900" y="130" width="110" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="outc" value="&lt;b&gt;Output&lt;/b&gt;&lt;br&gt;input + RGB correction" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F2B705;strokeColor=#C99600;fontSize=14;fontColor=#22262B;" vertex="1" parent="1">
+          <mxGeometry x="1060" y="120" width="170" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="a1" style="html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="in" target="enc1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a2" value="stride-2 conv" style="html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="enc1" target="enc2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a3" style="html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="enc2" target="enc3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a4" style="html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="enc3" target="mid"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a5" style="html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="mid" target="dec3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a6" value="bilinear up" style="html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;fontSize=11;" edge="1" parent="1" source="dec3" target="dec2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a7" style="html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="dec2" target="dec1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="a8" style="html=1;strokeColor=#22262B;strokeWidth=2;endArrow=block;endFill=1;" edge="1" parent="1" source="dec1" target="outc"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="s1" value="skip" style="html=1;strokeColor=#8A8F98;strokeWidth=1.5;dashed=1;endArrow=block;endFill=1;fontSize=11;fontColor=#8A8F98;" edge="1" parent="1" source="enc1" target="dec1"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="s2" value="skip" style="html=1;strokeColor=#8A8F98;strokeWidth=1.5;dashed=1;endArrow=block;endFill=1;fontSize=11;fontColor=#8A8F98;" edge="1" parent="1" source="enc2" target="dec2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="s3" value="skip" style="html=1;strokeColor=#8A8F98;strokeWidth=1.5;dashed=1;endArrow=block;endFill=1;fontSize=11;fontColor=#8A8F98;" edge="1" parent="1" source="enc3" target="dec3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="frame" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F7F9FC;strokeColor=#2B7BD6;strokeWidth=2;dashed=1;arcSize=4;" vertex="1" parent="1">
+          <mxGeometry x="40" y="540" width="1190" height="230" as="geometry" />
+        </mxCell>
+        <mxCell id="ft" value="Inside every block" style="text;html=1;fontSize=15;fontStyle=1;fontColor=#2B7BD6;align=left;" vertex="1" parent="1">
+          <mxGeometry x="60" y="548" width="300" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="bin" value="features&lt;br&gt;+ mask" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C9CED6;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="60" y="625" width="100" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="sp" value="&lt;b&gt;Spatial branch&lt;/b&gt;&lt;br&gt;3&amp;times;3 conv &amp;rarr; GELU &amp;rarr; 3&amp;times;3 conv" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C9CED6;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="230" y="580" width="560" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="w" value="32&amp;times;32&lt;br&gt;windows" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2B7BD6;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="230" y="680" width="100" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="fft" value="FFT&lt;br&gt;(rfft2)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2B7BD6;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="360" y="680" width="100" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="amp" value="&lt;b&gt;F' = F &amp;middot; exp(f_A)&lt;/b&gt;&lt;br&gt;learned amplitude scale,&lt;br&gt;mask-aware, bounded" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#2B7BD6;strokeColor=#1D5FAA;fontColor=#FFFFFF;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="490" y="670" width="180" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="ifft" value="inverse&lt;br&gt;FFT" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2B7BD6;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="700" y="680" width="90" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="mix" value="concat&lt;br&gt;&amp;rarr; 1&amp;times;1 conv" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#C9CED6;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="860" y="625" width="120" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="res" value="+ residual" style="ellipse;whiteSpace=wrap;html=1;fillColor=#F2B705;strokeColor=#C99600;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="1030" y="620" width="110" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="b1" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#22262B;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="bin" target="sp"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="b2" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#22262B;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="bin" target="w"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="b3" style="html=1;strokeColor=#22262B;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="w" target="fft"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="b4" style="html=1;strokeColor=#22262B;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="fft" target="amp"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="b5" style="html=1;strokeColor=#22262B;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="amp" target="ifft"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="b6" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#22262B;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="sp" target="mix"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="b7" style="edgeStyle=orthogonalEdgeStyle;html=1;strokeColor=#22262B;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="ifft" target="mix"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="b8" style="html=1;strokeColor=#22262B;strokeWidth=1.5;endArrow=block;endFill=1;" edge="1" parent="1" source="mix" target="res"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="note" value="Frequency branch: a shadow is a smooth, local brightness change, so inside a 32&amp;times;32 window it is mostly an amplitude scale (Step-2 analysis). A3 also edits phase (&amp;plusmn;&amp;pi;/4); Ours (A2) keeps phase fixed." style="text;html=1;whiteSpace=wrap;fontSize=12;fontColor=#5A6069;align=left;" vertex="1" parent="1">
+          <mxGeometry x="1250" y="560" width="300" height="120" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
