@@ -20,3 +20,5 @@ __pycache__/
 .ipynb_checkpoints/
 wandb/
 !results/demo/poster.png
+!results/figures/final/*.png
+!results/figures/final/*.jpg
