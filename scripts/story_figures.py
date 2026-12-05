@@ -128,7 +128,7 @@ def grid_synthetic():
                       shadow_map(os.path.join(SYN, "test", "mask", s + ".png"), (cw, ch)),
                       load(os.path.join(ROOT, "runs", "outputs", f"{OURS}_s0", "test", s + ".png"), (cw, ch)),
                       load(os.path.join(SYN, "test", "clean", s + ".png"), (cw, ch))])
-    header_grid(cells, ["Input", "Shadow map", "Ours", "Ground truth"], cw, ch, gap=20, hh=110, fs=72,
+    header_grid(cells, ["Input", "Shadow map", "Ours", "Ground truth"], cw, ch, gap=20, hh=150, fs=110,
                 path=os.path.join(OUT, "grid_synthetic.png"))
 
 
@@ -139,7 +139,7 @@ def grid_real():
         cells.append([load(os.path.join(CUL, n), (cw, ch)),
                       shadow_map(os.path.join(ROOT, "runs", "culane_out", "_masks", "silt", n[:-3] + "png"), (cw, ch)),
                       load(os.path.join(ROOT, "runs", "culane_out", "robust_silt_s0", n[:-3] + "png"), (cw, ch))])
-    header_grid(cells, ["Input", "Shadow map", "Ours"], cw, ch, gap=20, hh=110, fs=72,
+    header_grid(cells, ["Input", "Shadow map", "Ours"], cw, ch, gap=20, hh=150, fs=110,
                 path=os.path.join(OUT, "grid_real.png"))
 
 
@@ -207,15 +207,15 @@ def journey():
              ("Classical\nrelighting", mean_psnr_in("B1")),
              ("First model\n(4.8k iterations)", mean_psnr_in("A3")),
              ("Longer\ntraining", mean_psnr_in("A3long")),
-             ("+ clipping,\nwarm-up, 50k", mean_psnr_in("A3clip50")),
-             ("+ more shadow\ntypes", mean_psnr_in("A3conv")),
+             ("Training\nfixes", mean_psnr_in("A3clip50")),
+             ("More shadow\ntypes", mean_psnr_in("A3conv")),
              ("Amplitude\nonly", mean_psnr_in(OURS))]
     tr = {r["name"]: float(r["val_psnr_in"]) for r in rows("train_runs.csv")}
     sel = json.load(open(os.path.join(RES, "final_selection.json")))
     dead = {3: ("RGB-gain head", tr["R2gain_A2_20k_lr4e-4_s0"] - tr["R1_A2_20k_lr4e-4_s0"]),
             4: ("Larger model", tr["R2Lc_A2_20k_lr4e-4_s0"] - tr["R2clip_A2_20k_lr4e-4_s0"]),
             5: ("Phase edits", sel["val_means"]["A3"] - sel["val_means"]["A2"])}
-    fig, ax = plt.subplots(figsize=(20, 9.6))
+    fig, ax = plt.subplots(figsize=(15.5, 7.6))
     n = len(steps)
     w = 0.78
     for i, (lab, v) in enumerate(steps):
@@ -225,8 +225,8 @@ def journey():
         if i > 0:
             pv = steps[i - 1][1]
             ax.plot([i - 1 + w / 2, i - w / 2], [pv, v], color=LGREY, lw=3, zorder=2)
-        ax.text(i, v + 0.9, f"{v:.1f}", ha="center", va="bottom", fontsize=56 if last else 40, fontweight="bold", color=col)
-        ax.text(i, 11.2, lab, ha="center", va="top", fontsize=25, color=BLUE if last else INK, fontweight="bold" if last else "normal")
+        ax.text(i, v + 0.9, f"{v:.1f}", ha="center", va="bottom", fontsize=50 if last else 36, fontweight="bold", color=col)
+        ax.text(i, 11.2, lab, ha="center", va="top", fontsize=24, color=BLUE if last else INK, fontweight="bold" if last else "normal")
     # plateau marker on the first model
     i = 2
     ax.annotate("", xy=(i + 0.38, steps[i][1] - 2.2), xytext=(i - 0.38, steps[i][1] - 2.2),
@@ -239,7 +239,7 @@ def journey():
         y1 = v - 7.5
         ax.plot([x0, x1], [v - 0.2, y1], color=LGREY, lw=3, ls=(0, (4, 4)), zorder=1)
         ax.plot([x1], [y1], marker="x", color=LGREY, ms=16, mew=4)
-        ax.text(x1 + 0.08, y1 - 0.2, f"{lab}\n{dv:+.1f} dB", ha="left", va="center", fontsize=22, color=GREY)
+        ax.text(x1 + 0.08, y1 - 0.2, f"{lab}\n{dv:+.1f} dB".replace("-", "−"), ha="left", va="center", fontsize=21, color=GREY)
     ax.set_xlim(-0.6, n - 0.2)
     ax.set_ylim(11, 47.5)
     ax.axis("off")
@@ -260,7 +260,7 @@ def sota():
         ax.barh(y, v, height=0.62, color=BLUE if ours else LGREY)
         ax.text(v + 0.6, y, f"{v:.1f}", va="center", ha="left", fontsize=54 if ours else 40, fontweight="bold",
                 color=BLUE if ours else GREY)
-        ax.text(-0.8, y, lab, va="center", ha="right", fontsize=34, fontweight="bold" if ours else "normal",
+        ax.text(-0.8, y, lab, va="center", ha="right", fontsize=40, fontweight="bold" if ours else "normal",
                 color=BLUE if ours else INK)
     ax.set_xlim(0, 50)
     ax.set_ylim(-0.6, len(items) - 0.4)

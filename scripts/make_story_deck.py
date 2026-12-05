@@ -270,7 +270,7 @@ def table(s, x, y, w, data, col_w, size=14, highlight=None, row_h=0.36):
             tf = c.text_frame
             tf.word_wrap = True
             p = tf.paragraphs[0]
-            p.alignment = PP_ALIGN.LEFT if j == 0 else PP_ALIGN.RIGHT
+            p.alignment = PP_ALIGN.RIGHT if (j > 0 and _numeric_col(data, j)) else PP_ALIGN.LEFT
             r = p.add_run()
             r.text = str(data[i][j])
             r.font.name = FONT
@@ -291,6 +291,12 @@ def table(s, x, y, w, data, col_w, size=14, highlight=None, row_h=0.36):
                     ln.append(ln.makeelement(qn("a:noFill"), {}))
                 tcPr.append(ln)
     return gt
+
+
+def _numeric_col(data, j):
+    import re
+    vals = [str(r[j]) for r in data[1:] if str(r[j]) not in ("", "–")]
+    return bool(vals) and all(re.match(r"^[-+−]?[0-9][0-9,.]*", v) for v in vals)
 
 
 def backup_title(s, t):
@@ -334,15 +340,16 @@ def build(N):
         "Careful wording if asked: NHTSA reports what the complaints describe; shadows are not a proven cause. "
         "The investigation was closed in 2026 without a recall.",
         "Why it matters for us: shadows are a known, real-world trigger for perception errors, which motivates removing them."]))
-    text(s, MX, 0.85, 6.2, 0.4, "What drivers reported to NHTSA", 22, GREY)
-    text(s, MX, 1.35, 6.0, 3.2, [[("“", {"color": AMBER}), ("sunny conditions with shadows on the roadway", {}),
-                                   ("”", {"color": AMBER})]], 48, INK, True)
-    facts = [("695,000", "cars investigated"), ("10–20 mph", "sudden drop in 1–3 s"), ("0", "vehicles ahead")]
-    y = 0.8
+    text(s, MX, 1.75, 6.2, 0.4, "What drivers reported to NHTSA", 22, GREY)
+    text(s, MX, 2.3, 6.1, 3.6, [[("“", {"color": AMBER}), ("sunny conditions with shadows on the roadway", {}),
+                                  ("”", {"color": AMBER})]], 54, INK, True)
+    facts = [([("695,000", {})], "cars investigated"), ([("10–20", {}), (" mph", {"size": 40})], "sudden drop in 1–3 s"),
+             ([("0", {})], "vehicles ahead")]
+    y = 0.75
     for big, small in facts:
-        text(s, 7.75, y, 4.9, 1.2, big, 80, INK, True)
+        text(s, 7.75, y, 5.2, 1.2, [big], 80, INK, True)
         text(s, 7.8, y + 1.22, 4.9, 0.45, small, 22, GREY)
-        y += 2.05
+        y += 2.1
 
     # 4 -------------------------------------------------------------- what the car sees
     s = d.slide(False, notes="\n".join([
@@ -456,13 +463,13 @@ def build(N):
         "does a lane detector (UFLDv2) still find lanes, on synthetic and on real CULane shadows.",
         "Every method gets exactly the same shadow map; tuning on validation only, test touched once after the model choice was frozen."]))
     stages = [(f"{man['n_kept']:,}", "road images"), (str(len(man["types"])), "shadow types"), ("3", "tests")]
-    xs = [MX, 5.05, 8.75]
+    xs = [MX, 5.85, 8.25]
     for (big, small), x in zip(stages, xs):
         text(s, x, 1.0, 3.6, 1.6, big, 110, INK if big != "3" or small != "tests" else BLUE, True)
         text(s, x + 0.05, 2.7, 3.4, 0.5, small, 24, GREY)
-    for x1, x2 in ((3.95, 4.75), (7.0, 8.45)):
+    for x1, x2 in ((4.65, 5.55), (6.85, 7.95)):
         arrow(s, x1, 1.95, x2)
-    text(s, 8.8, 3.35, 4.0, 1.4, ["image quality", "cars and road", "lanes"], 22, INK, spacing=4)
+    text(s, 8.3, 3.35, 4.0, 1.4, ["image quality", "cars and road", "lanes"], 22, INK, spacing=4)
     text(s, MX, 5.6, SW - 2 * MX, 0.9, "Same shadow map for every method.", 44, INK, True)
 
     # 13 ------------------------------------------------------------- grid synthetic
@@ -473,7 +480,8 @@ def build(N):
         "Rule and image IDs: results/figures/final/selection.md.",
         f"Test-set average for Ours: {f(P, 2)} ± {f(N['psnr_ours'][1], 2)} dB inside the shadow (3 seeds)."]))
     gh_ = 6.6
-    gw_ = gh_ * 3900 / 2330
+    _im = Image.open(os.path.join(FIG, "grid_synthetic.png"))
+    gw_ = gh_ * _im.width / _im.height
     pic(s, os.path.join(FIG, "grid_synthetic.png"), (SW - gw_) / 2, 0.45, gw_)
 
     # 14 ------------------------------------------------------------- grid real
@@ -530,8 +538,8 @@ def build(N):
         "If asked: ShadowFormer is a pretrained state-of-the-art transformer (ISTD+ weights); it was not retrained on our road data. "
         "It gets the same image and the same shadow map.",
         f"Hard-shadow test (darker shadows): Ours {f(N['psnr_ours_hard'][0])} dB."]))
-    pic(s, os.path.join(FIG, "sota.png"), 0.35, 1.0, 8.4)
-    text(s, 9.1, 1.25, 3.9, 1.4, f"+{N['gain_vs_B3']:.1f} dB", 80, BLUE, True)
+    pic(s, os.path.join(FIG, "sota.png"), MX, 1.0, 8.2)
+    text(s, 9.1, 1.25, 3.9, 1.4, [[(f"+{N['gain_vs_B3']:.1f}", {}), (" dB", {"size": 40})]], 80, BLUE, True)
     text(s, 9.15, 2.6, 3.7, 0.5, "over ShadowFormer", 24, INK)
     text(s, 9.1, 3.75, 3.9, 2.4, [f"{int(N['params_B3'] / N['params_ours'])}× smaller.", f"{int(N['ms_B3'] / N['ms_ours'])}× faster."],
          44, INK, True, spacing=6)
@@ -562,8 +570,8 @@ def build(N):
     trio = [("fake obstacles", N["ph_in_hard"], N["ph_ours_hard"]), ("road found", N["miou_in_hard"], N["miou_ours_hard"]),
             ("lanes found", N["lane_csyn_in"], N["lane_csyn_ours"])]
     for i, (lab, a_, b_) in enumerate(trio):
-        x = MX + i * 4.0
-        text(s, x, 5.4, 3.9, 0.9, [[(f(a_), {"color": MUTED}), ("  →  ", {"color": MUTED, "size": 36}), (f(b_), {"color": BLUE})]], 54, INK, True)
+        x = MX + i * 4.1
+        text(s, x, 5.45, 3.9, 0.9, [[(f(a_), {"color": MUTED}), ("  →  ", {"color": MUTED, "size": 32}), (f(b_), {"color": BLUE})]], 48, INK, True)
         text(s, x + 0.02, 6.35, 3.6, 0.45, lab, 22, GREY)
 
     # 20 ------------------------------------------------------------- happy end
@@ -571,7 +579,7 @@ def build(N):
         "Back to our car: with the shadow removed, it drives through the same shadow without braking.",
         "Fair caveat: in our tests this holds with a good shadow map; better real-world shadow maps are the next step."]))
     pic(s, os.path.join(FIG, "car_happy_end.png"), 0, 0, SW, SH, keep_png=True)
-    text(s, 5.0, 0.7, 7.6, 1.8, ["Our friend isn't", "scared anymore."], 48, WHITE, True)
+    text(s, 3.9, 0.75, 5.6, 1.8, ["Our friend isn't", "scared anymore."], 48, WHITE, True)
 
     # 21 ------------------------------------------------------------- findings
     s = d.slide(False, notes="\n".join([
@@ -582,12 +590,11 @@ def build(N):
         f"3. {N['params_ours']:,} parameters, {f(N['ms_ours'])} ms / {f(N['fps_ours'], 0)} FPS at 640x360 ({N['gpu']}).",
         "Limits: synthetic shadows for training and scoring; on real roads results depend on the shadow detector."]))
     text(s, MX, 0.8, 8, 0.45, "Major findings", 22, GREY)
-    lines = [[("Locally, shadows live in the ", {}), ("Fourier amplitude", {"color": BLUE})],
-             [("Amplitude edits remove road shadows: ", {}), (f"{f(P)} dB", {"color": BLUE}),
-              (f", +{N['gain_vs_B3']:.1f} over the state of the art", {})],
-             [("Small and real-time: ", {}), (f"{N['params_ours'] / 1e6:.1f}M parameters, {f(N['fps_ours'], 0)} FPS", {"color": BLUE})]]
-    ys = [1.55, 3.0, 5.0]
-    hs = [1.2, 1.8, 1.2]
+    lines = [[("Locally, shadows live in the ", {}), ("Fourier amplitude.", {"color": BLUE})],
+             [(f"{f(P)} dB", {"color": BLUE}), (f", +{N['gain_vs_B3']:.1f} dB over the state of the art.", {})],
+             [(f"{N['params_ours'] / 1e6:.1f}M parameters, {f(N['fps_ours'], 0)} FPS.", {"color": BLUE})]]
+    ys = [1.7, 3.2, 4.7]
+    hs = [1.0, 1.0, 1.0]
     for ln, y, h in zip(lines, ys, hs):
         text(s, MX, y, 11.5, h, [ln], 40, INK, True)
 
@@ -596,7 +603,7 @@ def build(N):
         "What is missing for real cars: the shadow map. A detector trained on generic photos marks dark cars and the hood as shadow; "
         "on CULane that cost lane F1. A road-specific shadow detector (or training the two jointly on road data) is the next step.",
         "Thank the audience; take questions (backup slides follow: tables, examples, runtime, sources)."]))
-    text(s, MX, 1.4, 11, 1.8, "Next: a road-specific shadow detector for real-world masks.", 40, "C9CDD2", True)
+    text(s, MX, 1.4, 11.5, 1.8, ["Next: a road-specific shadow detector", "for real-world masks."], 40, "C9CDD2", True)
     text(s, MX, 3.9, 11, 1.6, "Thank you.", 110, WHITE, True)
 
     # ---------------------------------------------------------------- backup

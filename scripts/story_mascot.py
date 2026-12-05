@@ -265,11 +265,22 @@ def scene_scared():
                           phantom_wall(cx_sh - 200, cx_sh + 200),
                           car(600, GROUND, "scared", 4, 1.0, 0.0, pivot=170),
                           wobble(300, 400),
-                          alarm_bubble(640, 165)]))
+                          alarm_bubble(905, 205)]))
+
+
+def road_segment(x0=60, x1=1540):
+    """Light-background road drawn as a rounded segment (reads as a vignette when placed in a slide corner)."""
+    s = [f'<rect x="{x0}" y="{ROAD_TOP}" width="{x1-x0}" height="{ROAD_BOT-ROAD_TOP}" rx="40" fill="{INK}" opacity="0.08"/>']
+    x = x0 + 70
+    y = (ROAD_TOP + ROAD_BOT) / 2 + 28
+    while x + 90 < x1 - 50:
+        s.append(f'<rect x="{x}" y="{y}" width="90" height="10" rx="5" fill="{INK}" opacity="0.30"/>')
+        x += 170
+    return "\n".join(s)
 
 
 def scene_thinking(dark=False):
-    return svg("\n".join([road(dark, 60), tree_shadow(1110, 470, dark),
+    return svg("\n".join([road_segment(), tree_shadow(1110, 470, dark),
                           car(560, GROUND, "thinking", 0, 1.0, 0.0, arm=True)]))
 
 
