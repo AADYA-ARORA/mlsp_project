@@ -6,7 +6,8 @@ Usage:
   python -m eval.run_synth --method ckpt --ckpt runs/A3_lr2e-4_s0/last.pt --tag A3 --seed 0 --split test
   [--mask_mode exact|erode3|dilate7|noisy|estimated ...] [--types tree,vehicle] [--save_outputs]
 
-- Methods: B0 identity, B1 relighting, B2 FDA (--beta), B3 ShadowFormer, ckpt (an OSR checkpoint).
+- Methods: B0 identity, B1 relighting, B2 FDA (--beta), B3 ShadowFormer, B4 StableShadowRemoval (--ckpt dir;
+  venv_ssr env), ckpt (an OSR checkpoint).
 - The method sees the (possibly perturbed, see eval/mask_perturb.py) mask; metrics always use the
   true rendered mask to define inside/outside.
 - Per-image metrics -> results/per_image/<tag>_s<seed>_<split>[_<mask_mode>].csv
@@ -51,6 +52,9 @@ def load_method(a, device):
     if a.method == "B3":
         from baselines.shadowformer import ShadowFormerB3
         return ShadowFormerB3(device=device)
+    if a.method == "B4":  # StableShadowRemoval; run with the venv_ssr environment, --ckpt <checkpoint dir>
+        from baselines.ssr import SSRB4
+        return SSRB4(a.ckpt, device=device)
     if a.method == "ckpt":
         from osr.model import build_cfg
         ck = torch.load(a.ckpt, map_location=device, weights_only=False)
