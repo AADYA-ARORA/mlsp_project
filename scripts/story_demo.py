@@ -1,8 +1,9 @@
 """Story demo video: results/demo/osr_demo_final.mp4 (1920x1080, 30 fps, H.264, about 40 s).
 
 Opening card -> 3 synthetic examples (input, shadow map overlay, wipe to Ours, Ours | ground truth)
--> phantom example (YOLOP boxes, wipe to Ours) -> one real CULane frame (SILT map, wipe, UFLDv2 lanes) -> closing card.
-Examples are the ones in results/figures/final/selection.md (Ours = A2 50k seed 0; real frame: mask-robust Ours + SILT).
+-> phantom example (the deck's phantom panels with the 2.5x zoom inset, wipe to Ours)
+-> one real CULane frame (road-only SILT map from scripts/road_masks.py, mask-robust Ours, UFLDv2 lanes) -> closing card.
+Examples are the ones in results/figures/final/selection.md (Ours = A2 50k seed 0). Light cards, dark text.
 
 Usage: python scripts/story_demo.py [--preview]  (--preview writes sampled frames to runs/story_preview/demo/ only)
 """
@@ -17,11 +18,14 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
-from story_figures import BOLD, CUL, GRID_REAL, GRID_SYN, OURS, PHANTOM, SYN  # noqa: E402
+from story_figures import BOLD, CUL, GRID_SYN, OURS, SYN  # noqa: E402
 
 FF = "/mnt/store/aarora24/mlsp_shadow/venv/lib/python3.10/site-packages/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v9.0.2"
 W, H, FPS = 1920, 1080, 30
-BG = np.array([23, 26, 30], np.float32)            # #171A1E
+BG = np.array([247, 248, 250], np.float32)         # #F7F8FA
+INK = (23, 26, 30)                                 # #171A1E
+GREYT = (107, 114, 128)                            # #6B7280
+REAL = "driver_100_30frame/05251502_0428.MP4/01650"
 BLUE = np.array([43, 123, 214], np.float32)        # #2B7BD6
 WHITE = (255, 255, 255)
 GREEN, RED = (46, 204, 113), (226, 54, 54)
@@ -54,7 +58,7 @@ def canvas():
 
 
 def caption(frame, text, alpha=1.0, y=None, size=64, where="bottom"):
-    """Caption on a dark rounded pill, bottom-left, fading with alpha."""
+    """Caption on a white rounded pill with dark text, bottom-left, fading with alpha."""
     if alpha <= 0 or not text:
         return frame
     im = Image.fromarray(np.clip(frame, 0, 255).astype(np.uint8))
@@ -65,8 +69,8 @@ def caption(frame, text, alpha=1.0, y=None, size=64, where="bottom"):
     tw = x1 - x0
     px, py = 34, 22
     by = (H - M if y is None else y)
-    d.rounded_rectangle([M, by - size - py, M + tw + 2 * px, by + py * 0.6], radius=18, fill=(23, 26, 30, int(215 * alpha)))
-    d.text((M + px, by - 6), text, font=f, fill=(255, 255, 255, int(255 * alpha)), anchor="ls")
+    d.rounded_rectangle([M, by - size - py, M + tw + 2 * px, by + py * 0.6], radius=18, fill=(255, 255, 255, int(235 * alpha)))
+    d.text((M + px, by - 6), text, font=f, fill=INK + (int(255 * alpha),), anchor="ls")
     im = Image.alpha_composite(im.convert("RGBA"), ov).convert("RGB")
     return arr(im)
 
@@ -74,9 +78,9 @@ def caption(frame, text, alpha=1.0, y=None, size=64, where="bottom"):
 def title_card(text, sub=None):
     im = Image.new("RGB", (W, H), tuple(BG.astype(int)))
     d = ImageDraw.Draw(im)
-    d.text((2 * M, H // 2 + 30), text, font=F(84), fill=WHITE, anchor="ls")
+    d.text((2 * M, H // 2 + 30), text, font=F(84), fill=INK, anchor="ls")
     if sub:
-        d.text((2 * M, H // 2 + 120), sub, font=F(44), fill=(138, 144, 153), anchor="ls")
+        d.text((2 * M, H // 2 + 120), sub, font=F(44), fill=GREYT, anchor="ls")
     return arr(im)
 
 
@@ -128,7 +132,7 @@ def side_by_side(left, right, l_lab, r_lab):
     c = Image.new("RGB", (W, H), tuple(BG.astype(int)))
     y = (H - ph) // 2 + 30
     xs = (M, W - M - pw)
-    for x, img, lab, col in ((xs[0], left, l_lab, (43, 123, 214)), (xs[1], right, r_lab, WHITE)):
+    for x, img, lab, col in ((xs[0], left, l_lab, (43, 123, 214)), (xs[1], right, r_lab, INK)):
         c.paste(Image.fromarray(img.astype(np.uint8)).resize((pw, ph), Image.LANCZOS), (x, y))
         ImageDraw.Draw(c).text((x, y - 30), lab, font=F(60), fill=col, anchor="ls")
     return arr(c)
@@ -164,36 +168,16 @@ def draw_boxes(img, boxes, colors, widths):
 
 
 def phantom_seg(v, prev):
-    from eval import det_metrics as D
-    from eval.run_yolop import gt_vehicles, stem_map
-    s, sp = PHANTOM
-    labs = stem_map(os.path.join(ROOT, "data/raw/bdd100k/dronefreak_BDD100K/data/labels/100k/val"), [".json"])
-    mask = np.asarray(Image.open(os.path.join(SYN, sp, "mask", s + ".png"))) / 255.0
-    gt = gt_vehicles(labs[s], 0.5, 0.5)
-    sc = W / 640
-    imgs = []
-    for meth, src in (("shadowed", os.path.join(SYN, sp, "shadow", s + ".png")),
-                      (f"{OURS}_s0", os.path.join(ROOT, "runs", "outputs", f"{OURS}_s0", sp, s + ".png"))):
-        img = load(src)
-        o = np.load(os.path.join(ROOT, "runs", "yolop_pred", meth, "synth_" + sp, s + ".npz"))["det_op"]
-        o = o[o[:, 4] >= 0.25]
-        bx, cols, ws = [], [], []
-        for b in o:
-            ph = D.per_image_shadow_errors(b[None, :4], b[None, 4], gt, mask)["phantoms"]
-            r = [b[0] * sc, b[1] * sc, b[2] * sc, b[3] * sc]
-            if ph:
-                p = 14
-                bx.append([r[0] - p, r[1] - p, r[2] + p, r[3] + p]); cols.append(RED); ws.append(10)
-            else:
-                bx.append(r); cols.append(WHITE if meth == "shadowed" else GREEN); ws.append(4 if meth == "shadowed" else 5)
-        imgs.append(draw_boxes(img, bx, cols, ws))
-    a, b = imgs
+    """The same panels as the deck (story_figures2.phantom_panels): YOLOP boxes >= 20 px, phantom in a red ring with a 2.5x zoom inset."""
+    fig = os.path.join(ROOT, "results", "figures", "final")
+    a = load(os.path.join(fig, "phantom_in.png"))
+    b = load(os.path.join(fig, "phantom_ours.png"))
     v.fade(prev, caption(a, "The car sees a phantom"), 0.6)
     v.mark("phantom")
-    v.hold(caption(a, "The car sees a phantom"), 1.5)
+    v.hold(caption(a, "The car sees a phantom"), 1.8)
     v.mark("phantom_wipe")
     v.anim(lambda t: caption(wipe(a, b, t), "Phantom gone", ease(t * 3)), 1.8)
-    v.hold(caption(b, "Phantom gone"), 1.2)
+    v.hold(caption(b, "Phantom gone"), 1.4)
     return b
 
 
@@ -209,15 +193,15 @@ def lanes(img, pred_file, scale, color):
 
 
 def real_seg(v, prev):
-    n = GRID_REAL[0][:-4]
+    n = REAL
     rw, rh = W, int(W * 590 / 1640)
     y0 = (H - rh) // 2 - 40
     raw = load(os.path.join(CUL, n + ".jpg"), (rw, rh))
-    out = load(os.path.join(ROOT, "runs", "culane_out", "robust_silt_s0", n + ".png"), (rw, rh))
-    m = mask_arr(os.path.join(ROOT, "runs", "culane_out", "_masks", "silt", n + ".png"), (rw, rh))
+    out = load(os.path.join(ROOT, "runs", "culane_out", "robust_roadsilt_s0", n + ".png"), (rw, rh))
+    m = mask_arr(os.path.join(ROOT, "runs", "culane_out", "_masks", "silt_road", n + ".png"), (rw, rh))
     sc = (rw / 1640, rh / 590)
     raw_l = lanes(raw, os.path.join(ROOT, "runs", "culane_pred", "raw", n + ".lines.txt"), sc, GREEN)
-    out_l = lanes(out, os.path.join(ROOT, "runs", "culane_pred", "robust_silt_s0", n + ".lines.txt"), sc, GREEN)
+    out_l = lanes(out, os.path.join(ROOT, "runs", "culane_pred", "robust_roadsilt_s0", n + ".lines.txt"), sc, GREEN)
     over = raw * (1 - 0.7 * m) + BLUE * 0.7 * m
 
     def put(img):
@@ -231,13 +215,13 @@ def real_seg(v, prev):
     v.fade(prev, cap(put(raw), "A real road"), 0.6)
     v.mark("real")
     v.hold(cap(put(raw), "A real road"), 0.9)
-    v.anim(lambda t: cap(put(raw + (over - raw) * ease(t)), "Shadow map from a detector"), 1.0)
-    v.hold(cap(put(over), "Shadow map from a detector"), 0.8)
+    v.anim(lambda t: cap(put(raw + (over - raw) * ease(t)), "Road shadow map"), 1.0)
+    v.hold(cap(put(over), "Road shadow map"), 0.8)
     v.anim(lambda t: cap(put(over + (raw_l - over) * ease(t)), "Lanes found", ease(t)), 0.6)
     v.hold(cap(put(raw_l), "Lanes found"), 0.8)
     v.mark("real_wipe")
-    v.anim(lambda t: cap(put(wipe(raw_l, out_l, t)), "After removal: lanes kept", ease(t * 3)), 2.2)
-    v.hold(cap(put(out_l), "After removal: lanes kept"), 1.2)
+    v.anim(lambda t: cap(put(wipe(raw_l, out_l, t)), "Real road: shadow partly lifted", ease(t * 3)), 2.2)
+    v.hold(cap(put(out_l), "Real road: shadow partly lifted"), 1.4)
     return put(out_l)
 
 

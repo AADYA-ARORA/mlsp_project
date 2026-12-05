@@ -114,6 +114,9 @@ def numbers():
     for b, k in (("B1", "B1"), ("B3", "B3"), ("A1conv", "A1"), ("A3conv", "A3")):
         r = bs[(OURS, b, "psnr_in", "test")]
         N["d_" + k] = (float(r["mean_diff"]), float(r["ci_lo"]), float(r["ci_hi"]), float(r["p_le_0"]))
+        r = bs[(OURS, b, "psnr_in", "test_hard")]
+        N["dh_" + k] = (float(r["mean_diff"]), float(r["ci_lo"]), float(r["ci_hi"]), float(r["p_le_0"]))
+    N["bs"] = bs
     rt = {r["method"]: r for r in rows("runtime.csv")}
     N["rt"] = rt
     N["ms_ours"], N["fps_ours"] = float(rt["A2"]["ms"]), float(rt["A2"]["fps"])
@@ -445,17 +448,17 @@ def build(N):
     ph = f2["phantom_panels"]
     s = d.slide([
         f"One dark-shadow test image ({ph['stem']}): YOLOP reports a vehicle (red box, {ph['box'][2] - ph['box'][0]}×{ph['box'][3] - ph['box'][1]} px "
-        f"at 640×360) where a pole shadow meets the horizon. No vehicle is there. Circle: 2.5× zoom.",
+        f"at 640×360) at the far end of the shadow, against the tree line. No vehicle is there. Circle: 2.5× zoom.",
         f"Across the dark-shadow test set (288 images, shadow strength k {N['hard_k'][0]}–{N['hard_k'][1]}): "
         f"{f(N['ph_in_hard'])} phantoms per 100 images on the shadowed input; clean images {f(N['ph_clean_hard'])}.",
         "Phantom = YOLOP vehicle box (confidence ≥ 0.25) with more than half of it inside the shadow and IoU < 0.3 with every real vehicle.",
-        "Honest caveat: phantoms in our test are small, far-away boxes (largest 0.3% of the image); none is a large box on the road.",
+        f"Honest caveat: phantoms in our test are small, far-away boxes (this one {f2['phantom_panels']['box_area_pct']}% of the image); none is a large box on the road.",
         "Synthetic shadows on real BDD100K photos: we know the shadow-free truth, so every error can be measured. "
         "Boxes under 20 px are hidden for readability (the phantom is kept)."])
-    fill_crop(s, os.path.join(FIG, "phantom_in.png"), 0, 0, 8.4, SH, cx=0.3)
-    text(s, 9.0, 0.85, 3.8, 1.6, ["What the", "car sees."], 44, INK, True)
-    text(s, 9.0, 2.75, 3.9, 1.6, f(N["ph_in_hard"]), 110, AMBER_TXT, True)
-    text(s, 9.05, 4.45, 3.75, 1.9, ["fake obstacles per 100 images under dark shadows",
+    fill_crop(s, os.path.join(FIG, "phantom_in.png"), 0, 0, 9.75, SH, cx=0.0)
+    text(s, 10.2, 0.85, 2.9, 1.6, ["What the", "car sees."], 40, INK, True)
+    text(s, 10.2, 2.75, 2.9, 1.6, f(N["ph_in_hard"]), 100, AMBER_TXT, True)
+    text(s, 10.25, 4.4, 2.75, 2.2, ["fake obstacles per 100 images under dark shadows",
                                      [("YOLOP, 288 synthetic test images", {"size": 18, "color": MUTED})]], 22, GREY, spacing=6)
 
     # 5 ------------------------------------------------------------- real roads
@@ -658,14 +661,15 @@ def build(N):
         f"Synthetic test, {c['test']} images, exact shadow maps. Learned models: mean ± std over 3 seeds; baselines are deterministic (one run).",
         "Inside / outside / whole = PSNR over shadow pixels (mask ≥ 0.5), the other pixels, and all pixels.",
         f"Dark shadows: the same test images re-rendered with k {N['hard_k'][0]}–{N['hard_k'][1]} (darker than the {man['k_range'][0]}–{man['k_range'][1]} of the main test).",
-        "Bold blue = best in the column. A1 is faster (no FFT); Ours is best on every quality column, A3 is within noise (next slide).",
+        "Bold blue = best in the column. Ours is best inside the shadow, on the whole image and on dark shadows; outside the shadow every learned "
+        "model is near-perfect and A3 leads by a hundredth of a dB. A3 is within noise of Ours (next slide); A1 is faster (no FFT).",
         f"ms per 640×360 frame, batch 1; B1/B2 on one CPU process, learned models and ShadowFormer on {N['gpu']}."])
     title(s, "Main results.")
     hdr = ["Method", "PSNR in", "PSNR out", "PSNR all", "SSIM in", "Dark: PSNR in", "Params", "ms"]
     table(s, MX, 1.4, [2.6, 1.42, 1.42, 1.42, 1.62, 1.42, 0.93, 0.9], hdr, body, 14, 0.44, best=best,
           ours_rows={len(body) - 1}, head_size=15)
     text(s, MX, 6.6, CW, 0.4, f"dB unless noted · {c['test']} test images · mean ± std over 3 seeds for learned models · "
-                                f"Dark = shadow strength k {N['hard_k'][0]}–{N['hard_k'][1]}", 15, GREY)
+                                f"Dark = shadow strength k {N['hard_k'][0]}–{N['hard_k'][1]} · ms per 640×360 frame", 15, GREY)
 
     # 15 ------------------------------------------------------------ significance
     dB1, dB3, dA1, dA3 = N["d_B1"], N["d_B3"], N["d_A1"], N["d_A3"]
@@ -693,9 +697,10 @@ def build(N):
             ["Phase edits (A3)", 3, "", sgn(N["dead_phase"])]]
     s = d.slide([
         "Left: test PSNR inside the shadow after each development step (mean of 3 seeds for learned models). The first four learned steps used the "
-        "amplitude + phase model (A3); the last step switches to amplitude only.",
+        "amplitude + phase model (A3); the last step switches to amplitude only. Test numbers are shown only to illustrate; every choice was "
+        "made on validation (the table), and the test set was scored after the choice was frozen.",
         f"Right: the decisions, on validation ({N['n_val']} images), Ours (A2), val PSNR inside shadow in dB; n = seeds.",
-        f"Most of the gain came from training long enough (4.8k -> 50k iterations); clipping + warm-up made training stable (fewer divergent runs); "
+        f"Most of the gain came from training long enough (4.8k -> 50k iterations); clipping + warm-up added a little; "
         f"realistic training shadows cut the seed spread (std {N['val_clip'][0] and np.std([float(N['tr'][f'R2clip_A2_50k_lr4e-4_s{i}']['val_psnr_in']) for i in range(3)], ddof=1):.2f} -> "
         f"{np.std([float(N['tr'][f'R2v12c_A2_50k_lr4e-4_s{i}']['val_psnr_in']) for i in range(3)], ddof=1):.2f} dB).",
         f"Dead ends at 20k iterations, 1 seed: larger model ({mparams(N['params_large'])}) {sgn(N['dead_large'])} dB; RGB-gain output head {sgn(N['dead_gain'])} dB. "
@@ -714,9 +719,9 @@ def build(N):
         f"Ours relies on a good map: estimated mask {f(N['est_ours'][0])} dB (3 seeds). Training with perturbed maps (mask-robust, 1 seed) "
         f"lifts that to {f(N['est_robust'][0])} dB, at a cost on exact maps ({f(N['psnr_robust'][0])} vs {f(P[0])} dB).",
         f"Right: dark-shadow test (k {N['hard_k'][0]}–{N['hard_k'][1]}): Ours {pm(N['hard_ours'])} dB vs ShadowFormer {f(N['hard_B3'][0], 2)} and classical "
-        f"{f(N['hard_B1'][0], 2)}; Ours − ShadowFormer there: bootstrap in backup.",
+        f"{f(N['hard_B1'][0], 2)}; Ours − ShadowFormer there {sgn(N['dh_B3'][0])} dB, 95% CI [{sgn(N['dh_B3'][1])}, {sgn(N['dh_B3'][2])}] (bootstrap table in backup).",
         "Full table with 3/7/15-px erosion and dilation in backup."])
-    title(s, "Mask quality matters; darker shadows don't.")
+    title(s, "Robust to darker shadows, not to bad masks.")
     text(s, MX, 1.3, 7.4, 0.4, "Shadow-map quality, PSNR inside shadow (dB)", 18, INK, True)
     pic(s, os.path.join(FIG, "robust_masks.png"), MX, 1.75, 7.4)
     text(s, MX + 7.53, 1.3, 4.4, 0.4, f"Darker shadows (k {N['hard_k'][0]}–{N['hard_k'][1]}), dB", 18, INK, True)
@@ -762,7 +767,7 @@ def build(N):
         f"Ours {mparams(N['params_ours'])} parameters, {f(N['ms_ours'])} ms ({f(N['fps_ours'], 0)} FPS); ShadowFormer {mparams(N['params_B3'])}, {f(N['ms_B3'])} ms: "
         f"{N['params_B3'] / N['params_ours']:.1f}× fewer parameters, {N['ms_B3'] / N['ms_ours']:.1f}× faster.",
         f"+{dB3[0]:.1f} dB over ShadowFormer, 95% CI [{sgn(dB3[1])}, {sgn(dB3[2])}].",
-        "A1 (no FFT) is fastest but 1.1 dB worse; A3 costs the same as Ours and is not better."])
+        f"A1 (no FFT) is fastest but {dA1[0]:.1f} dB worse; A3 costs the same as Ours and is not better."])
     title(s, "Better, smaller, faster.")
     pic(s, os.path.join(FIG, "efficiency.png"), MX, 1.45, 7.8)
     rx = 9.2
@@ -774,7 +779,7 @@ def build(N):
 
     # 20 ------------------------------------------------------------ demo
     s = d.slide([
-        "Demo, about 40 s (also results/demo/osr_demo_final.mp4).",
+        "Demo, about 45 s (also results/demo/osr_demo_final.mp4).",
         "Three synthetic test images: input, the shadow map (blue), a wipe to our output, then ours next to the ground truth.",
         "The phantom example from slide 4: the red box disappears after removal.",
         "One real CULane frame: a road-only shadow map (SILT detector restricted to YOLOP's drivable area, minus vehicles and the hood), "
@@ -806,6 +811,7 @@ def build(N):
         x = MX + i * 3.95
         text(s, x, y0, 3.9, 0.8, [[(a_, {"color": MUTED}), ("  →  ", {"color": MUTED, "size": 28}), (b_, {"color": BLUE})]], 44, INK, True)
         text(s, x + 0.02, y0 + 0.8, 3.8, 0.4, lab, 18, GREY)
+    text(s, MX, y0 + 1.35, CW, 0.4, "YOLOP, dark-shadow test, 288 images, Ours = 3 seeds  ·  lanes: UFLDv2, 300 CULane frames with our shadows", 15, MUTED)
 
     # 22 ------------------------------------------------------------ happy car
     s = d.slide([
@@ -876,6 +882,21 @@ def build(N):
     btitle(s, "Shadow-map quality, PSNR inside shadow (dB)")
     table(s, MX, 1.35, [2.5] + [1.025] * 9, ["Model", "Exact", "Erode 3", "Erode 7", "Erode 15", "Dilate 3", "Dilate 7", "Dilate 15", "Noisy", "Estim."],
           body, 15, 0.5, best=best_cells(body, list(range(1, 10)), ["max"] * 9), ours_rows={2})
+
+    # bootstrap full
+    body = []
+    for sp, sl in (("test", "Main test"), ("test_hard", "Dark-shadow test")):
+        body.append((GROUP, sl))
+        for b, lab in (("B1", "Ours − B1  Classical"), ("B3", "Ours − B3  ShadowFormer"), ("A1conv", "Ours − A1  Spatial-only"),
+                       ("A3conv", "Ours − A3  Amplitude + phase")):
+            r1, r2 = N["bs"][(OURS, b, "psnr_in", sp)], N["bs"][(OURS, b, "ssim_in", sp)]
+            body.append([lab, sgn(float(r1["mean_diff"])), f"[{sgn(float(r1['ci_lo']))}, {sgn(float(r1['ci_hi']))}]", f"{float(r1['p_le_0']):.3f}",
+                         sgn(float(r2["mean_diff"]), 4), f"[{sgn(float(r2['ci_lo']), 4)}, {sgn(float(r2['ci_hi']), 4)}]"])
+    s = d.slide(f"Paired bootstrap over the {c['test']} test images, {N['n_boot']:,} resamples; learned models averaged over 3 seeds per image first. "
+                "P(≤0) = fraction of resamples where Ours is not better. Source: results/bootstrap.csv.")
+    btitle(s, "Paired bootstrap, Ours minus each method")
+    table(s, MX, 1.35, [3.6, 1.3, 2.25, 1.15, 1.45, 2.0], ["Comparison", "Δ PSNR in", "95% CI", "P(≤0)", "Δ SSIM in", "95% CI"],
+          body, 15, 0.44)
 
     # YOLOP full
     body = []

@@ -41,3 +41,23 @@ CULane shadow-split frames with large, obvious shadows (tree avenue, overpass, w
 
 Image c767ad39-1c9a5ce2; rule: over the 4 grid_synthetic images, the 32x32 window (stride 8) fully inside the shadow core (mask >= 0.95) with the largest pixel standard deviation in the clean image. Window top-left (y, x) = (248, 344). Grayscale, log(1+|F|), shared colour scale.
 Mean |phase difference| to clean: shadowed 0.080 rad, ours 0.089 rad; mean |log-amplitude difference| to clean: shadowed 0.130, ours 0.022.
+
+# Graduate version (story_figures2.py)
+
+## phantom_in.png / phantom_ours.png (slides 4 and 21, demo)
+
+Same image as before, **baeb1657-6169cccd** (dark-shadow test set), with boxes under 20 px hidden (the phantom is always drawn) and a 2.5x zoom inset with a red ring.
+The target rule (phantom on the road inside the shadow, larger than 1% of the image, present on the input and absent on Ours) has no match: on the dark-shadow test set no phantom box covers more than 1% of the image or sits on the road surface.
+Kept the most visible phantom that is absent in all three Ours seeds; its box covers 0.07% of the image (figures2_info.json). The speaker notes state this.
+
+## grid_zoom.png (slide 13)
+
+The first three rows of grid_synthetic (vehicle, pole, tree), same rule. Zoomed crop under Input, Ours and Ground truth: a fixed-size window centred on the largest shadow region.
+
+## typical_rows.jpg / hardest_rows.jpg (backup)
+
+Typical: the test images at the 20th / 40th / 60th / 80th percentile of Ours (seed 0) PSNR inside the shadow. Hardest: the three lowest. No choice by eye.
+
+## grid_real2.png and the demo's real segment
+
+Road-restricted SILT masks (scripts/road_masks.py: SILT x dilated YOLOP drivable area, minus vehicle boxes and the car's hood). Rule in real_picks.json. Model: mask-robust Ours. Illustrations only; the removal on real frames is partial.
