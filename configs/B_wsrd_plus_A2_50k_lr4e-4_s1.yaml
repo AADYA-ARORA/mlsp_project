@@ -1,0 +1,8 @@
+name: B_wsrd_plus_A2_50k_lr4e-4_s1
+variant: A2
+lr: 4.0e-4
+seed: 1
+iters: 50000
+clip: 1.0
+warmup: 1000
+bench: wsrd_plus

@@ -1,0 +1,8 @@
+name: B_istd_plus_A2_50k_lr4e-4_s2
+variant: A2
+lr: 4.0e-4
+seed: 2
+iters: 50000
+clip: 1.0
+warmup: 1000
+bench: istd_plus

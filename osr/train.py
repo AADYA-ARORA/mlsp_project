@@ -24,6 +24,7 @@ import torch
 import yaml
 
 from eval.image_metrics import all_metrics
+from osr.bench import BenchBank
 from osr.data import CropBank, full_split
 from osr.losses import osr_loss
 from osr.maskaug import augment
@@ -32,7 +33,7 @@ from osr.model import build_cfg, n_params
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DEFAULTS = dict(win=32, overlap=False, iters=4800, batch=8, weight_decay=1e-4, train_types=None, val_types=None, ckpt_every=500,
                 val_every=0, data="v1", mask_aug=False, p_est=0.2, p_deg=0.6, joint=False, mask_w=0.1,
-                widths=None, blocks=None, clip=0.0, warmup=0, out_mode="add")
+                widths=None, blocks=None, clip=0.0, warmup=0, out_mode="add", bench=None, bench_scale=1)
 RUN_FIELDS = ["name", "variant", "win", "lr", "seed", "iters", "train_types", "params", "val_n",
               "val_psnr_in", "val_psnr_all", "val_ssim_in", "val_rmse_in", "minutes"]
 
@@ -116,7 +117,10 @@ def main():
         print(f"resumed at step {step}")
     print(f"{cfg['name']}: {cfg['variant']} params {n_params(net)} cfg {cfg}", flush=True)
 
-    bank = CropBank(device, cfg["train_types"], cfg["data"], est=bool(cfg["mask_aug"]))
+    if cfg["bench"]:  # public benchmark (osr/bench.py); no val set, the recipe is fixed from our own val
+        bank = BenchBank(device, cfg["bench"], scale=cfg["bench_scale"])
+    else:
+        bank = CropBank(device, cfg["train_types"], cfg["data"], est=bool(cfg["mask_aug"]))
     print("train crops", bank.n, flush=True)
     t0 = time.time()
     val_items = None
@@ -155,8 +159,9 @@ def main():
                              t_spent=t_spent + time.time() - t0, cfg=cfg, curve=curve), last)
     minutes = (t_spent + time.time() - t0) / 60
 
-    val = evaluate(net, full_split("val", cfg["val_types"]), device)
-    curve.append(dict(step=step, psnr_in=round(val["psnr_in"], 4)))
+    val = None if cfg["bench"] else evaluate(net, full_split("val", cfg["val_types"]), device)
+    if val:
+        curve.append(dict(step=step, psnr_in=round(val["psnr_in"], 4)))
     res = dict(cfg, params=n_params(net), val=val, minutes=round(minutes, 2), steps=step, curve=curve)
     with open(os.path.join(run, "result.json"), "w") as f:  # runs/ is on /mnt/store
         json.dump(res, f, indent=1)
@@ -166,7 +171,8 @@ def main():
         with open(os.path.join(ROOT, "results", "runs", cfg["name"] + ".json"), "w") as f:
             json.dump(res, f, indent=1)
     retry(write_json)
-    retry(lambda: upsert_csv(os.path.join(ROOT, "results", "train_runs.csv"),
+    if not cfg["bench"]:
+      retry(lambda: upsert_csv(os.path.join(ROOT, "results", "train_runs.csv"),
                dict(name=cfg["name"], variant=cfg["variant"], win=cfg["win"], lr=cfg["lr"], seed=cfg["seed"],
                     iters=step, train_types="+".join(cfg["train_types"] or ["all"]), params=n_params(net),
                     val_n=len(full_split("val", cfg["val_types"])), val_psnr_in=round(val["psnr_in"], 4),
