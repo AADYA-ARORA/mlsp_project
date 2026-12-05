@@ -1,0 +1,9 @@
+{
+ "grid": [
+  "driver_193_90frame/06050900_0592.MP4/05220.jpg",
+  "driver_100_30frame/05251502_0428.MP4/01650.jpg",
+  "driver_100_30frame/05251459_0427.MP4/04890.jpg"
+ ],
+ "demo": "driver_100_30frame/05251502_0428.MP4/01650.jpg",
+ "rule": "CULane shadow test frames (300-frame list) ranked by road-restricted SILT mask area (scripts/road_masks.py); 7 frames from the top 24 where the road mask follows visible road shadows were processed; 3 shown, picked by eye. Inside the road mask, mean grey level rises by a factor of 1.16-1.75 (input -> mask-robust Ours)."
+}
