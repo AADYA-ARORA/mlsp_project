@@ -182,8 +182,6 @@ def oracle():
     ax.plot([-0.4, len(r) - 1 + 0.1], [sh, sh], color=LGREY, lw=3, ls=(0, (6, 5)), zorder=1)
     ax.plot(xs, ph, color=GREY, lw=6, marker="o", ms=16, zorder=2)
     ax.plot(xs, amp, color=BLUE, lw=7, marker="o", ms=18, zorder=3)
-    ax.text(xs[0] - 0.12, amp[0] + 1.1, f"{amp[0]:.1f}", fontsize=50, fontweight="bold", color=BLUE, ha="left", va="bottom")
-    ax.text(xs[0] - 0.12, ph[0] - 1.6, f"{ph[0]:.1f}", fontsize=50, fontweight="bold", color=GREY, ha="left", va="top")
     ax.text(xs[-1] + 0.15, amp[-1] + 0.4, "Fix amplitude only", fontsize=30, fontweight="bold", color=BLUE, ha="left", va="bottom")
     ax.text(xs[-1] + 0.15, ph[-1] - 0.4, "Fix phase only", fontsize=30, fontweight="bold", color=GREY, ha="left", va="top")
     ax.text(xs[-1] + 0.15, sh, "Shadowed input", fontsize=26, color=GREY, ha="left", va="center")
