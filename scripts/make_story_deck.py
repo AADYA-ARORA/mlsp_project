@@ -1,4 +1,4 @@
-"""Story deck, graduate version: results/slides/OSR_story.pptx + OSR_story.pdf (16:9, 24 main slides + backup).
+"""Story deck, graduate version: results/slides/OSR_story.pptx + OSR_story.pdf (16:9, 25 main slides + backup).
 
 Every number on the slides and in the notes is read here from results/*.csv / *.json, the training configs and the
 code constants (osr/model.py, osr/losses.py, osr/train.py, eval/bootstrap.py), or counted from a weights file.
@@ -522,26 +522,32 @@ def build(N):
                                  [("It predicts only the correction.", {"bold": False, "size": 20, "color": GREY})]], 28, INK, True, spacing=8)
     pic(s, os.path.join(FIG, "unet_small.png"), SW - MX - 6.6, 3.85, 6.6)
 
-    # 9 ------------------------------------------------------------- architecture
+    # 9 ------------------------------------------------------------- architecture (overview; figure from results/figures/osr_architecture.drawio)
     s = d.slide([
-        f"Input: shadowed image + shadow map. The figure shows the base widths 24/48/96/192; Ours uses {'/'.join(map(str, MD_VARIANTS['A2'][1]))} "
-        "so that A1, A2 and A3 have similar parameter counts. Stride-2 convolutions down, bilinear up, skip connections.",
-        f"Every block: a spatial branch (3×3 conv, GELU, 3×3 conv) and a frequency branch: split into {cfg['win']}×{cfg['win']} windows, rFFT2, "
-        f"multiply the amplitude by exp(f_A), f_A bounded to ±{N['amp_bound']:g} by tanh, inverse FFT; the phase is kept. Branches are concatenated, 1×1 conv, residual.",
-        f"Loss = L1 + {N['w_amp']} · amplitude L1 + {N['w_phase']} · phase term (1 − cos Δφ) + {N['w_ssim']} · (1 − SSIM).",
+        f"Input: shadowed image + shadow map. Widths {'/'.join(map(str, MD_VARIANTS['A2'][1]))} (Ours, A2); A1 and A3 use slightly different widths "
+        "so that all three have similar parameter counts. Stride-2 convolutions down, bilinear up, skip connections; every block gets the resized shadow map.",
+        "The output is the input plus a predicted correction (global residual), so pixels outside the shadow are easy to leave alone.",
         f"Parameters: Ours {N['params_ours']:,}; same-size ablations: spatial-only A1 {N['params_A1']:,}, amplitude + phase A3 {N['params_A3']:,}.",
         "Every method gets the same shadow map."])
     title(s, "Our model: a small U-Net with Fourier blocks.")
-    aw = 8.3
-    pic(s, os.path.join(RES, "figures", "architecture_v2.png"), MX, 1.45, aw)
-    facts = [(mparams(N["params_ours"]), "parameters"), (f"{cfg['win']}×{cfg['win']}", "Fourier windows"),
-             (f"±{N['amp_bound']:g}", "bound on the log-amplitude edit")]
-    y = 1.45
-    for big, small in facts:
-        text(s, 9.55, y, 3.2, 0.75, big, 40, BLUE, True)
-        text(s, 9.58, y + 0.75, 3.2, 0.4, small, 18, GREY)
-        y += 1.45
-    text(s, MX, 6.05, CW, 0.5, [[("Loss  ", {"color": GREY, "bold": True}),
+    ow = CW
+    oh = ow * 770 / 1840
+    pic(s, os.path.join(FIG, "arch_overview.png"), MX, 1.55, ow, keep_png=True)
+
+    # 9b ------------------------------------------------------------ inside one block
+    s = d.slide([
+        f"Every block: a spatial branch (3×3 conv, GELU, 3×3 conv) and a frequency branch: split into {cfg['win']}×{cfg['win']} windows, rFFT2; "
+        f"a 1×1-conv network f_A reads log(1+|F|) and the window's mean shadow-map value and predicts a log-amplitude scale a, bounded to ±{N['amp_bound']:g} by tanh; "
+        "F is multiplied by exp(a) (amplitude scaled, phase kept), inverse FFT, windows merged. f_A's last layer is zero-initialised (identity at the start). "
+        "Branches concatenated, GELU, 1×1 conv, residual.",
+        "Ablations: A1 has no frequency branch; A3 also edits the phase, exp(i·π/4·tanh g_P). Ours is A2, amplitude only, as the oracle suggested.",
+        f"Loss = L1 + {N['w_amp']} · amplitude L1 + {N['w_phase']} · phase term (1 − cos Δφ) + {N['w_ssim']} · (1 − SSIM). The Fourier terms are kept an order "
+        "of magnitude below the pixel loss as spectral regularisers; phase gets the smallest weight because it is noisy at low-energy frequencies and barely changed by shadows."])
+    title(s, "Inside every block: the Fourier–Spatial Block.")
+    bh = 4.5
+    bw = bh * 1840 / 700
+    pic(s, os.path.join(FIG, "arch_block.png"), MX + (CW - bw) / 2, 1.45, bw, keep_png=True)
+    text(s, MX, 6.25, CW, 0.5, [[("Loss  ", {"color": GREY, "bold": True}),
                                  (f"L1 + {N['w_amp']}·amplitude L1 + {N['w_phase']}·phase + {N['w_ssim']}·(1 − SSIM)", {})]], 22, INK)
 
     # 10 ------------------------------------------------------------ setup
