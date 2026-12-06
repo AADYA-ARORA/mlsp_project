@@ -267,9 +267,46 @@ def runtime_table():
     return "\n".join(out)
 
 
+BENCH_DS = [("istd_plus", "ISTD+"), ("srd", "SRD"), ("ins", "INS"), ("wsrd_plus", "WSRD+")]
+
+
+def bench_table():
+    rows = read("bench.csv")
+    pub = read("bench_published.csv")
+    if not rows:
+        return "_pending_"
+    F = ["psnr_all", "ssim_all", "lab_all", "lab_in", "lab_out"]
+    out = ["| Dataset | Method | Mask input | Seeds | PSNR | SSIM | LAB err. all | LAB err. shadow | LAB err. non-shadow | PSNR (full res.) |",
+           "|---|---|---|---|---|---|---|---|---|---|"]
+    for ds, dn in BENCH_DS:
+        rs = [r for r in rows if r["ds"] == ds]
+        if not rs:
+            continue
+        for meth, lab in (("input", "Input (no removal)"), ("ours", "**Ours** (A2, our recipe)")):
+            a = _agg([r for r in rs if r["method"] == meth and r["protocol"] == "256"], lambda r: 0, F).get(0)
+            b = _agg([r for r in rs if r["method"] == meth and r["protocol"] == "full"], lambda r: 0, ["psnr_all"]).get(0)
+            if not a:
+                continue
+            mk = {"dataset": "dataset mask", "diff": "mask from image pair"}[rs[0]["mask"]] if meth == "ours" else "–"
+            out.append(f"| {dn} | {lab} | {mk} | {a['psnr_all'][2] if meth == 'ours' else '–'} | {_fmt(a['psnr_all'])} | "
+                       f"{_fmt(a['ssim_all'], d=3)} | {_fmt(a['lab_all'])} | {_fmt(a['lab_in'])} | {_fmt(a['lab_out'])} | {_fmt(b['psnr_all'])} |")
+        for r in pub:
+            if r["ds"] == ds:
+                out.append(f"| {dn} | {r['method']}, reported | none | – | {float(r['psnr_all']):.2f} | {float(r['ssim_all']):.3f} | – | – | – | – |")
+    out.append("")
+    out.append("Extra experiment, run after the results freeze. Ours is trained on each benchmark's training set with the final recipe "
+               "(A2, 50k iterations, lr 4e-4, no tuning on these datasets) and tested on its test set. PSNR / SSIM / LAB error at 256x256 "
+               "(the usual protocol); LAB error = mean absolute error in LAB over the region. Ours needs a shadow mask: ISTD+ provides one; for SRD "
+               "it is derived from the shadow / shadow-free pair (osr/bench.py; IoU 0.90 against the real masks on ISTD+), so it is close to an "
+               "oracle mask. StableShadowRemoval uses no mask; its numbers are copied from its README (results/bench_published.csv) and their "
+               "exact protocol may differ. INS and WSRD+ could not be downloaded.")
+    return "\n".join(out)
+
+
 TABLES = {"Final models (round 2)": final_table, "Model selection (validation)": selection_table,
           "Image quality: synthetic test (round 1, progress-report setting)": image_table, "YOLOP: synthetic test and hard test": yolop_table,
-          "CULane lane F1": culane_table, "Ablations and robustness": ablation_table, "Runtime": runtime_table}
+          "CULane lane F1": culane_table, "Ablations and robustness": ablation_table, "Runtime": runtime_table,
+          "Public shadow-removal benchmarks (extra)": bench_table}
 
 
 def main():

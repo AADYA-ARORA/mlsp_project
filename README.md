@@ -410,6 +410,20 @@ Batch 1, median over timed frames after warm-up (scripts/runtime.py). The GPU is
 
 ---
 
+### Public shadow-removal benchmarks (extra)
+| Dataset | Method | Mask input | Seeds | PSNR | SSIM | LAB err. all | LAB err. shadow | LAB err. non-shadow | PSNR (full res.) |
+|---|---|---|---|---|---|---|---|---|---|
+| ISTD+ | Input (no removal) | – | – | 20.45 | 0.909 | 8.47 | 38.05 | 2.62 | 20.22 |
+| ISTD+ | **Ours** (A2, our recipe) | dataset mask | 2 | 33.63 ± 0.12 | 0.964 ± 0.000 | 3.29 ± 0.04 | 7.11 ± 0.18 | 2.61 ± 0.00 | 31.52 ± 0.10 |
+| ISTD+ | StableShadowRemoval (CVPR 2025), reported | none | – | 35.19 | 0.974 | – | – | – | – |
+| SRD | Input (no removal) | – | – | 18.28 | 0.846 | 13.49 | 42.12 | 4.62 | 17.97 |
+| SRD | **Ours** (A2, our recipe) | mask from image pair | 2 | 30.40 ± 0.02 | 0.929 ± 0.000 | 4.84 ± 0.04 | 8.58 ± 0.14 | 3.76 ± 0.01 | 28.37 ± 0.01 |
+| SRD | StableShadowRemoval (CVPR 2025), reported | none | – | 33.63 | 0.968 | – | – | – | – |
+
+Extra experiment, run after the results freeze. Ours is trained on each benchmark's training set with the final recipe (A2, 50k iterations, lr 4e-4, no tuning on these datasets) and tested on its test set. PSNR / SSIM / LAB error at 256x256 (the usual protocol); LAB error = mean absolute error in LAB over the region. Ours needs a shadow mask: ISTD+ provides one; for SRD it is derived from the shadow / shadow-free pair (osr/bench.py; IoU 0.90 against the real masks on ISTD+), so it is close to an oracle mask. StableShadowRemoval uses no mask; its numbers are copied from its README (results/bench_published.csv) and their exact protocol may differ. INS and WSRD+ could not be downloaded.
+
+---
+
 ## How to run
 
 ```
@@ -519,3 +533,16 @@ CUDA_VISIBLE_DEVICES=<gpu> $PY -m eval.run_culane --list data/raw/culane/list/te
 CUDA_VISIBLE_DEVICES=<gpu> $PY -m eval.run_culane --list data/raw/culane/list/test_split/test0_normal.txt --split normal_full --method raw
 CUDA_VISIBLE_DEVICES=<gpu> $PY -m eval.run_yolop --stems data/lists/bdd_val_clearday_1764.txt --images data/raw/bdd100k/dronefreak_BDD100K/data/images_100k/100k/val --method original --split val_clearday_1764
 ```
+
+Public benchmarks (extra): ISTD+ and SRD. Data goes under `$OSR_BENCH/raw` (default `/mnt/store/aarora24/mlsp_shadow/bench/raw`; layouts in `scripts/bench_prep.py`):
+```
+$PY scripts/bench_prep.py istd_plus srd            # file index + masks derived from the image pair (SRD)
+for ds in istd_plus srd; do for s in 0 1; do
+  CUDA_VISIBLE_DEVICES=<gpu> bash scripts/train.sh configs/B_${ds}_A2_50k_lr4e-4_s$s.yaml
+  CUDA_VISIBLE_DEVICES=<gpu> $PY -m eval.run_bench --ds $ds --method ours --run B_${ds}_A2_50k_lr4e-4_s$s --seed $s
+done; $PY -m eval.run_bench --ds $ds --method input; done
+$PY scripts/make_tables.py
+$PY scripts/make_story_deck.py --png runs/story_preview/deck   # results/slides/OSR_story.pptx + .pdf
+```
+StableShadowRemoval (B4) on our test sets needs its pretrained checkpoint and a separate environment (`baselines/ssr.py`):
+`CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_ssr.sh B4istd <checkpoint dir> [culane]`

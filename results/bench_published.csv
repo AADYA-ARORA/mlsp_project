@@ -1,0 +1,5 @@
+method,ds,psnr_all,ssim_all,source
+StableShadowRemoval (CVPR 2025),istd_plus,35.19,0.974,https://github.com/Hiahia1369/StableShadowRemoval (README results table)
+StableShadowRemoval (CVPR 2025),srd,33.63,0.968,https://github.com/Hiahia1369/StableShadowRemoval (README results table)
+StableShadowRemoval (CVPR 2025),ins,30.56,0.975,https://github.com/Hiahia1369/StableShadowRemoval (README results table)
+StableShadowRemoval (CVPR 2025),wsrd_plus,26.26,0.827,https://github.com/Hiahia1369/StableShadowRemoval (README results table)

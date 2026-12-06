@@ -983,6 +983,41 @@ def build(N):
     table(s, MX, 1.35, [3.6, 3.3, 1.6, 1.5, 1.73], ["Method", "Device", "ms / frame", "FPS", "Parameters"], body, 16, 0.46,
           ours_rows={[i for i, r in enumerate(body) if r[0] == names["A2"]][0]})
 
+    # public benchmarks (extra, run after the results freeze)
+    bench, pub = rows("bench.csv"), rows("bench_published.csv")
+    if any(r["method"] == "ours" for r in bench):
+        body = []
+        for ds, dn in (("istd_plus", "ISTD+"), ("srd", "SRD"), ("ins", "INS"), ("wsrd_plus", "WSRD+")):
+            rs = [r for r in bench if r["ds"] == ds]
+            if not rs:
+                continue
+            body.append((GROUP, dn))
+            for meth, lab in (("input", "Input (no removal)"), ("ours", "Ours (A2), trained on this set")):
+                v = [r for r in rs if r["method"] == meth and r["protocol"] == "256"]
+                if not v:
+                    continue
+                g = lambda k: [float(r[k]) for r in v]
+                cell = lambda k, dd=2: (pm((mean(g(k)), float(np.std(g(k), ddof=1)) if len(g(k)) > 1 else None), dd)
+                                        if meth == "ours" else f(g(k)[0], dd))
+                mk = {"dataset": "dataset", "diff": "from image pair"}[v[0]["mask"]] if meth == "ours" else "–"
+                body.append([lab, mk, str(len(v)) if meth == "ours" else "–", cell("psnr_all"), cell("ssim_all", 3), cell("lab_in"), cell("lab_all")])
+            for r in pub:
+                if r["ds"] == ds:
+                    body.append(["StableShadowRemoval, reported", "none", "–", f(float(r["psnr_all"]), 2), f(float(r["ssim_all"]), 3), "–", "–"])
+        s = d.slide("Extra experiment, run after the results freeze. Ours trained on each benchmark's train set with the final recipe (A2, 50k "
+                    "iterations, lr 4e-4, no tuning on these sets), tested on its test set; mean ± std over seeds. 256×256 protocol; LAB error = mean "
+                    "absolute LAB difference. Ours needs a shadow map: ISTD+ ships one; for SRD it is derived from the shadow / shadow-free pair "
+                    "(IoU 0.90 vs the real ISTD+ masks), close to an oracle map. StableShadowRemoval (Xu et al., CVPR 2025, latent diffusion "
+                    "built on Stable Diffusion 2) uses no map; its numbers are from its README and the protocol may differ. INS and WSRD+ could not be downloaded. "
+                                        "Reading: Ours removes most of the shadow on both sets but stays below the diffusion model, more so on SRD, while using a shadow map it does not need. "
+                    "Source: results/bench.csv, results/bench_published.csv.")
+        btitle(s, "Public shadow-removal benchmarks (extra)")
+        table(s, MX, 1.35, [3.55, 1.75, 0.75, 1.5, 1.45, 1.45, 1.28], ["Method", "Shadow map", "Seeds", "PSNR", "SSIM", "LAB err. shadow", "LAB err. all"],
+              body, 15, 0.44, ours_rows={i for i, r in enumerate(body) if r[0].startswith("Ours")})
+        text(s, MX, 1.35 + 0.44 * (len(body) + 1) + 0.3, CW, 1.0,
+             "Run after the results freeze; 256×256 protocol. Ours is given a shadow map (SRD: derived from the shadow / shadow-free pair); "
+             "StableShadowRemoval needs none, and its numbers are copied from its README.", 15, MUTED)
+
     # sources
     s = d.slide("References for questions.")
     btitle(s, "Sources")
@@ -993,7 +1028,8 @@ def build(N):
            "UFLDv2: Qin et al., TPAMI 2022 (CULane ResNet-34 weights)",
            "ShadowFormer: Guo et al., AAAI 2023 (ISTD+ weights)",
            "SILT shadow detector: Yang et al., ICCV 2023 (pretrained weights)",
-           "FDA (Fourier domain adaptation): Yang and Soatto, CVPR 2020 (low-frequency amplitude swap, our B2)"]
+           "FDA (Fourier domain adaptation): Yang and Soatto, CVPR 2020 (low-frequency amplitude swap, our B2)",
+           "ISTD+: Le and Samaras, ICCV 2019; SRD: Qu et al., CVPR 2017; StableShadowRemoval: Xu et al., CVPR 2025 (extra benchmark slide)"]
     text(s, MX, 1.4, CW, 5.4, src, 18, INK, spacing=10)
     return d
 
