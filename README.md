@@ -69,6 +69,7 @@ configs/     one YAML per experiment
 scripts/     training/eval launchers, make_tables.py, figures
 tests/       unit tests for metrics and baselines
 results/     CSV/JSON results, figures/, demo/, slides/
+demo/        live demo app (Gradio), see demo/README.md
 runs/        checkpoints and logs (not in git)
 ```
 
@@ -546,3 +547,16 @@ $PY scripts/make_story_deck.py --png runs/story_preview/deck   # results/slides/
 ```
 StableShadowRemoval (B4) on our test sets needs its pretrained checkpoint and a separate environment (`baselines/ssr.py`):
 `CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_ssr.sh B4istd <checkpoint dir> [culane]`
+
+Story deck (figures, then slides):
+```
+$PY scripts/story_figures2.py                                  # results/figures/final/
+$PY scripts/make_story_deck.py --png runs/story_preview/deck   # results/slides/OSR_story.pptx + .pdf
+```
+
+Live demo (one GPU; details and the SSH port-forward in `demo/README.md`):
+```
+CUDA_VISIBLE_DEVICES=<gpu> /mnt/store/aarora24/mlsp_shadow/venv_demo/bin/python demo/app.py --port 7860
+PLAYWRIGHT_BROWSERS_PATH=/mnt/store/aarora24/mlsp_shadow/ms-playwright \
+  /mnt/store/aarora24/mlsp_shadow/venv_demo/bin/python scripts/record_live_demo.py   # results/demo/osr_live_demo.mp4
+```

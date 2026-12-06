@@ -435,6 +435,83 @@ def journey2():
     return steps
 
 
+# ------------------------------------------------------------------ what else we tested (slide after the journey)
+def also_tested():
+    """Four small multiples, each spanning the same 2 dB so effect sizes compare across panels.
+    a) window size, b) 50%-overlap windows: A3 at 4,800 iterations, test PSNR inside shadow, mean +- std over 3 seeds.
+    c) held-out shadow type: A3 (seed 0) trained on all types vs trained without that type, test images of that type.
+    d) learning-rate sweep: val PSNR inside shadow at 4,800 iterations, seed 0, A1 / A2 / A3."""
+    plt = mpl()
+    iq = rows("image_quality.csv")
+    tr = {r["name"]: r for r in rows("train_runs.csv")}
+
+    def seeds(m, types="all"):
+        v = [float(r["psnr_in"]) for r in iq if r["method"] == m and r["split"] == "test" and r["mask_mode"] == "exact" and r["types"] == types]
+        return float(np.mean(v)), float(np.std(v, ddof=1)) if len(v) > 1 else 0.0, len(v)
+
+    iters = {int(tr[f"{m}_lr4e-4_s0"]["iters"]) for m in ("A3", "A3w16", "A3w64", "A3wglobal", "A3ov", "A3notree")}
+    assert len(iters) == 1, iters
+    win = [("16", seeds("A3w16")), ("32", seeds("A3")), ("64", seeds("A3w64")), ("Global", seeds("A3wglobal"))]
+    ov = [("None", seeds("A3")), ("50%", seeds("A3ov"))]
+    types = ["tree", "pole", "vehicle"]
+    ho = [(t, seeds("A3", t)[0], seeds(f"A3no{t}", t)[0]) for t in types]
+    lrs = [1e-4, 2e-4, 4e-4]
+    sweep = {v: [float(tr[f"{v}_lr{lr:.0e}_s0".replace("e-0", "e-")]["val_psnr_in"]) for lr in lrs] for v in ("A1", "A2", "A3")}
+
+    fig, axs = plt.subplots(1, 4, figsize=(11.75, 3.85), gridspec_kw={"width_ratios": [1.25, 0.75, 1.15, 1.1], "wspace": 0.42})
+    span = 2.0
+
+    def frame(ax, title, vals, ylab=None):
+        mid = (max(vals) + min(vals)) / 2
+        ax.set_ylim(mid - span / 2, mid + span / 2)
+        ax.yaxis.set_major_locator(plt.MultipleLocator(0.5))
+        ax.set_title(title, fontsize=17, fontweight="bold", color=INK, loc="left", pad=10)
+        ax.grid(axis="y", color="#EEF0F2", lw=1)
+        ax.tick_params(length=0)
+        spines(ax, ("bottom",))
+        if ylab:
+            ax.set_ylabel(ylab, fontsize=14, color=GREY)
+
+    def dots(ax, items, hi=None):
+        for i, (lab, (m, sd, n)) in enumerate(items):
+            col = BLUE if lab == hi else GREY
+            ax.errorbar([i], [m], yerr=[sd], fmt="o", color=col, ms=10, elinewidth=2.5, capsize=0, zorder=3)
+        ax.set_xticks(range(len(items)))
+        ax.set_xticklabels([l for l, _ in items])
+        ax.set_xlim(-0.6, len(items) - 0.4)
+
+    ax = axs[0]
+    dots(ax, win, hi="32")
+    frame(ax, "Window size", [m for _, (m, _, _) in win], "Test PSNR in shadow (dB)")
+    ax = axs[1]
+    dots(ax, ov, hi="None")
+    frame(ax, "Overlap", [m for _, (m, _, _) in ov])
+    ax = axs[2]
+    for i, (t, a, h) in enumerate(ho):
+        ax.plot([i - 0.17, i + 0.17], [a, h], color=LGREY, lw=1.5, zorder=2)
+        ax.plot([i - 0.17], [a], "o", color=GREY, ms=10, mec="white", mew=1.5, zorder=3)
+        ax.plot([i + 0.17], [h], "o", color=BLUE, ms=10, mec="white", mew=1.5, zorder=3)
+    ax.set_xticks(range(3))
+    ax.set_xticklabels([t.capitalize() for t in types])
+    ax.set_xlim(-0.6, 2.6)
+    frame(ax, "Unseen shadow type", [v for _, a, h in ho for v in (a, h)])
+    ax.plot([], [], "o", color=GREY, ms=9, label="seen")
+    ax.plot([], [], "o", color=BLUE, ms=9, label="held out")
+    ax.legend(loc="lower right", frameon=False, fontsize=14, handletextpad=0.1, borderaxespad=0.1)
+    ax = axs[3]
+    cols = {"A1": MUTED, "A2": BLUE, "A3": GREY}
+    for v, ys in sweep.items():
+        ax.plot(range(3), ys, "-o", color=cols[v], lw=2.2, ms=8, mec="white", mew=1.2, zorder=3 if v == "A2" else 2)
+        ax.text(2.12, ys[-1] + {"A1": 0.0, "A2": -0.1, "A3": 0.1}[v], v, color=cols[v], fontsize=14, fontweight="bold", va="center")
+    ax.set_xticks(range(3))
+    ax.set_xticklabels(["1e-4", "2e-4", "4e-4"])
+    ax.set_xlim(-0.3, 2.55)
+    frame(ax, "Learning rate", [v for ys in sweep.values() for v in ys], "Val PSNR in shadow (dB)")
+    fig.subplots_adjust(left=0.075, right=0.995, top=0.88, bottom=0.1)
+    save(fig, "also_tested.png")
+    return {"iters": iters.pop(), "win": win, "overlap": ov, "heldout": ho, "lr": lrs, "sweep": sweep}
+
+
 # ------------------------------------------------------------------ backup: fixed-percentile and hardest examples
 def _labelled(img, text_, size=(640, 360)):
     im = img.resize(size, Image.LANCZOS)
@@ -543,7 +620,7 @@ def main():
     a = ap.parse_args()
     only = set(a.only.split(",")) - {""}
     todo = ["phantom_panels", "roads_clean", "why_fourier2", "oracle2", "grid_zoom", "forest", "robustness2", "efficiency",
-            "journey2", "examples", "grid_real2", "unet_small"]
+            "journey2", "also_tested", "examples", "grid_real2", "unet_small"]
     info = {}
     log = os.path.join(OUT, "figures2_info.json")
     if os.path.exists(log):

@@ -419,9 +419,7 @@ def build(N):
 
     # 2 ------------------------------------------------------------- scared
     s = d.slide([
-        "A shadow on the road is a dark shape with a sharp edge; a detector can read it as an object.",
-        "The car brakes for something that is not there: a 'phantom' obstacle.",
-        "Next: drivers have reported exactly this to the US safety regulator."], bg=BG)
+        "A shadow is a dark shape with a sharp edge; the detector reads it as an obstacle and the car brakes for nothing."], bg=BG)
     pic(s, os.path.join(FIG, "car_scared.png"), 0, 0, SW, SH, keep_png=True)
     text(s, MX, 0.75, 6.4, 0.95, "It brakes for shadows.", 54, INK, True)
 
@@ -477,14 +475,11 @@ def build(N):
 
     # 6 ------------------------------------------------------------- what is a shadow
     s = d.slide([
-        "Image formation in a shadow: the direct sunlight is blocked, only skylight remains, so the pixel is dimmed by a factor k.",
-        "I = shadow-free image, M = shadow map (0 outside, 1 in the core, soft at the edge), k = fraction of light left.",
-        f"Our renderer works in linear RGB, k {man['k_range'][0]}–{man['k_range'][1]} on the main test, {N['hard_k'][0]}–{N['hard_k'][1]} on the dark-shadow test, "
-        "blue channel slightly less dimmed (skylight is bluish).",
-        "Key property: inside a small window the dimming is nearly constant, i.e. a multiplication. That is the next slide."], bg=BG)
+        f"Sunlight is blocked and only skylight is left, so each pixel in the shadow is dimmed by k ({man['k_range'][0]}–{man['k_range'][1]} in our test, "
+        f"{N['hard_k'][0]}–{N['hard_k'][1]} on the dark test); inside a small window that is a multiplication, which is the next slide."], bg=BG)
     text(s, MX, 0.75, 7.6, 1.8, ["What is a shadow,", "really?"], 54, INK, True)
     text(s, MX, 2.85, 7.2, 0.9, [[("I′ = I · (1 − M (1 − k))", {})]], 40, BLUE, True)
-    text(s, MX, 3.75, 6.6, 1.4, ["A smooth multiplicative dimming:", "M is the shadow map, k the light that is left."], 22, GREY, spacing=4)
+    text(s, MX, 3.75, 6.6, 0.6, "M = shadow map, k = light that is left.", 22, GREY)
     cw_ = 6.4
     pic(s, os.path.join(FIG, "car_thinking.png"), SW - cw_ - 0.3, SH - cw_ * 9 / 16 - 0.1, cw_, keep_png=True)
 
@@ -583,7 +578,7 @@ def build(N):
         "B0 no removal: the input itself (lower bound).",
         "B1 classical relighting: per-channel gain that matches the shadowed road to the road just outside the shadow (ring around the mask).",
         "B2 Fourier swap (FDA-style): replace the low-frequency amplitude inside the shadow with that of the lit road.",
-        "B3 ShadowFormer: pretrained state-of-the-art transformer (ISTD+ weights), not retrained on roads; same image and shadow map.",
+        "B3 ShadowFormer: pretrained state-of-the-art transformer (the authors' released weights, see Sources), not retrained on roads; same image and shadow map.",
         "A1 spatial-only U-Net: same size, no Fourier branch (does Fourier help?). A3 amplitude + phase (does editing phase help?).",
         f"A2 = Ours: amplitude only. Times: batch 1, 640×360, median of {N['rt_n']} frames; B1/B2 on one CPU process, others on {N['gpu']}."])
     title(s, "The contenders.")
@@ -600,27 +595,6 @@ def build(N):
     table(s, MX, 1.35, [3.45, 5.55, 1.25, 1.48], ["Method", "What it tests", "Params", "ms / frame"], body, 16, 0.42, ours_rows={9},
           align=["l", "l", "r", "r"])
     text(s, MX, 6.55, CW, 0.5, "Every method gets the same shadow map.", 24, INK, True)
-
-    # 12 ------------------------------------------------------------ metrics
-    s = d.slide([
-        f"Image quality on {c['test']} synthetic test images against the known shadow-free image; inside = mask ≥ 0.5, outside = the rest. "
-        "PSNR in dB (higher is better; +3 dB ≈ half the squared error), SSIM 0-1, RMSE on 0-255.",
-        "YOLOP (End-to-end weights) on the processed images: drivable-area mIoU = mean IoU of the two classes (drivable / not) "
-        "against the BDD100K label; vehicle mAP@0.5 over car, bus, truck, train.",
-        "Missed in shadow: real vehicles with > 50% of their box inside the shadow and no detection at IoU 0.5. "
-        "Phantom: detection (confidence ≥ 0.25) with > 50% of its box in shadow and IoU < 0.3 with every real vehicle, per 100 images.",
-        "Lane F1: UFLDv2 (ResNet-34, CULane weights), CULane protocol: lanes drawn 30 px wide, a match needs IoU ≥ 0.5."])
-    title(s, "What we measure.")
-    body = [(GROUP, "Image quality (288 synthetic test images, known shadow-free truth)"),
-            ["PSNR · SSIM · RMSE", "pixel error and structure", "inside the shadow (mask ≥ 0.5), outside, and whole image"],
-            (GROUP, "Driving model: YOLOP"),
-            ["Drivable mIoU", "road found", "IoU of drivable / not-drivable vs the BDD100K label, averaged"],
-            ["Vehicle mAP@0.5", "cars found", "average precision, a match needs IoU ≥ 0.5"],
-            ["Missed in shadow", "cars lost", "real car > 50% in shadow, not detected"],
-            ["Phantoms / 100 images", "fake obstacles", "box > 50% in shadow, IoU < 0.3 with every real car"],
-            (GROUP, "Lane detector: UFLDv2"),
-            ["Lane F1", "lanes found", "CULane protocol: 30-px-wide lanes, a match needs IoU ≥ 0.5"]]
-    table(s, MX, 1.45, [3.0, 2.85, 5.88], ["Metric", "Question", "How it is computed"], body, 16, 0.47, align=["l", "l", "l"])
 
     # 13 ------------------------------------------------------------ visual results
     gz = f2["grid_zoom"]
@@ -674,8 +648,11 @@ def build(N):
     hdr = ["Method", "PSNR in", "PSNR out", "PSNR all", "SSIM in", "Dark: PSNR in", "Params", "ms"]
     table(s, MX, 1.4, [2.6, 1.42, 1.42, 1.42, 1.62, 1.42, 0.93, 0.9], hdr, body, 14, 0.44, best=best,
           ours_rows={len(body) - 1}, head_size=15)
-    text(s, MX, 6.6, CW, 0.4, f"dB unless noted · {c['test']} test images · mean ± std over 3 seeds for learned models · "
-                                f"Dark = shadow strength k {N['hard_k'][0]}–{N['hard_k'][1]} · ms per 640×360 frame", 15, GREY)
+    text(s, MX, 6.42, CW, 0.4, [[("PSNR in / out / all", {"bold": True, "color": INK}),
+                                 (" = over the shadow (mask ≥ 0.5), the rest, the whole image, in dB, higher is better  ·  ", {}),
+                                 ("SSIM", {"bold": True, "color": INK}), (" 0–1, higher is better", {})]], 15, GREY)
+    text(s, MX, 6.8, CW, 0.4, f"{c['test']} test images · mean ± std over 3 seeds for learned models · "
+                               f"Dark = shadow strength k {N['hard_k'][0]}–{N['hard_k'][1]} · ms per 640×360 frame", 14, MUTED)
 
     # 15 ------------------------------------------------------------ significance
     dB1, dB3, dA1, dA3 = N["d_B1"], N["d_B3"], N["d_A1"], N["d_A3"]
@@ -716,6 +693,33 @@ def build(N):
     text(s, 8.85, 1.45, 3.9, 0.4, "Validation, Ours (A2), dB", 16, GREY, True)
     table(s, 8.85, 1.9, [1.95, 0.35, 0.85, 0.73], ["Step", "n", "Val", "Δ"], body, 14, 0.42, best={(4, 2)},
           muted_rows=set(), align=["l", "r", "r", "r"])
+
+    # 16b ----------------------------------------------------------- what else we tested
+    at = N["fig2"]["also_tested"]
+    w = {k: v[0] for k, v in at["win"]}
+    ov = {k: v[0] for k, v in at["overlap"]}
+    sw = at["sweep"]
+    s = d.slide([
+        f"All four panels span the same 2 dB, so heights compare directly. Panels 1–3: A3 (amplitude + phase) at {at['iters']:,} iterations, "
+        "PSNR inside the shadow on the synthetic test set; panels 1–2 mean ± std over 3 seeds.",
+        f"Window size: 16 / 32 / 64 / global = {' / '.join(f(w[k], 2) for k in ('16', '32', '64', 'Global'))} dB; seed std "
+        f"{min(v[1] for _, v in at['win']):.2f}–{max(v[1] for _, v in at['win']):.2f} dB, "
+        "so local windows are all alike and global is slightly worse.",
+        f"50%-overlap windows (sqrt-Hann): {f(ov['50%'], 2)} vs {f(ov['None'], 2)} dB without overlap: no gain, so we kept plain windows.",
+        "Held-out shadow type (seed 0): a model trained without that type, scored on test images of that type: "
+        + "; ".join(f"{t} {f(a, 2)} seen vs {f(h, 2)} held out" for t, a, h in at["heldout"])
+        + ". Tree drops a little, pole and vehicle go up: no consistent drop on an unseen type.",
+        f"Learning rate (validation, seed 0, {at['iters']:,} iterations): " + "; ".join(f"{v} " + " / ".join(f(x, 2) for x in ys) for v, ys in sw.items())
+        + " dB at 1e-4 / 2e-4 / 4e-4. Highest rate was best for every variant, and 4e-4 is used everywhere.",
+        f"Takeaway: window size, overlap and an unseen type move the score by at most "
+        f"{max([abs(v[0] - w['32']) for _, v in at['win']] + [abs(ov['50%'] - ov['None'])] + [abs(h - a) for _, a, h in at['heldout']]):.2f} dB; "
+        f"the learning rate moves it by up to {max(max(ys) - min(ys) for ys in sw.values()):.2f} dB, and training length far more (previous slide)."])
+    title(s, "What else we tested.")
+    pic(s, os.path.join(FIG, "also_tested.png"), MX, 1.35, 11.75)
+    text(s, MX, 5.5, CW, 0.6, "Window details barely matter; training settings do.", 28, INK, True)
+    text(s, MX, 6.15, CW, 0.8, [f"Window, overlap, unseen type: A3, {at['iters']:,} iterations, synthetic test, PSNR inside shadow; "
+                                 "dots = mean of 3 seeds, bars = ± std (unseen type: seed 0)",
+                                 "Learning rate: validation, seed 0, same iterations"], 14, MUTED, spacing=2)
 
     # 17 ------------------------------------------------------------ robustness
     em = f2["robustness2"][0]
@@ -763,6 +767,8 @@ def build(N):
           best=ybest, ours_rows={4}, muted_rows={0})
     text(s, 8.0, 1.3, 4.73, 0.4, "Lanes, UFLDv2 F1 (%)", 18, INK, True)
     table(s, 8.0, 1.8, [3.45, 1.28], ["Frames", "F1"], lb, 15, 0.42, best=lbest, ours_rows=set())
+    text(s, MX, 6.7, CW, 0.4, [[("Missed", {"bold": True, "color": INK}), (" = real car more than half in shadow, not detected  ·  ", {}),
+                                 ("Phantom", {"bold": True, "color": INK}), (" = box more than half in shadow that matches no real car", {})]], 15, GREY)
     text(s, MX, 5.15, 6.6, 1.6, [[("Real frames: ", {"bold": True, "color": INK}),
                                   ("the shadow map is the limit. With a brightness-rule map, lane F1 drops slightly "
                                    f"({f(N['lane_real_raw'], 2)} → {f(N['lane_real_ours'], 2)}).", {"bold": False, "color": GREY})]], 20, INK)
@@ -785,15 +791,21 @@ def build(N):
 
     # 20 ------------------------------------------------------------ demo
     s = d.slide([
-        "Demo, about 45 s (also results/demo/osr_demo_final.mp4).",
-        "Three synthetic test images: input, the shadow map (blue), a wipe to our output, then ours next to the ground truth.",
-        "The phantom example from slide 4: the red box disappears after removal.",
-        "One real CULane frame: a road-only shadow map (SILT detector restricted to YOLOP's drivable area, minus vehicles and the hood), "
-        "then the mask-robust model; the shadow is only partly lifted.",
+        "Live demo, recorded from the running app (demo/app.py) on one GPU; about 50 s, file results/demo/osr_live_demo.mp4.",
+        "Cast a shadow: we paint a shadow on a clean test road; it is rendered with the same model as our data, so its map is known. "
+        "YOLOP now reports a car inside the shadow (red).",
+        "Remove: our model runs; the phantom is gone, and the cards show PSNR inside the shadow against the clean road and the time per frame, both measured live.",
+        "Click a window: the 32×32 amplitude spectrum of shadowed, ours and clean; ours matches clean.",
+        "Drive: a real CULane sequence with a road-only shadow map, lanes and boxes, removal switched off and on.",
+        "Honest note: this painted patch was picked because its phantom goes away; in our search over painted patches most phantoms stayed, so it is a best case, not a typical one.",
         "If the video does not play: click it, or open the mp4 file."])
-    demo = os.path.join(RES, "demo", "osr_demo_final.mp4")
-    poster = os.path.join(RES, "demo", "poster_final.png")
-    s.shapes.add_movie(demo, 0, 0, Inches(SW), Inches(SH), poster_frame_image=jpg(poster, 1920, 92), mime_type="video/mp4")
+    title(s, "Live demo.")
+    text(s, MX, 1.2, CW, 0.4, "Runs live on one GPU: demo/app.py", 16, GREY)
+    demo = os.path.join(RES, "demo", "osr_live_demo.mp4")
+    poster = os.path.join(RES, "demo", "poster_live.png")
+    vh = SH - 1.75 - 0.25
+    vw = vh * 16 / 9
+    s.shapes.add_movie(demo, Inches((SW - vw) / 2), Inches(1.75), Inches(vw), Inches(vh), poster_frame_image=jpg(poster, 1920, 92), mime_type="video/mp4")
 
     # 21 ------------------------------------------------------------ phantom gone
     s = d.slide([
@@ -802,7 +814,7 @@ def build(N):
         f"{f(N['ph_clean_hard'])}); road mIoU {f(N['miou_in_hard'])} -> {f(N['miou_ours_hard'])} %.",
         f"Lanes, our shadows on CULane frames: F1 {f(N['lane_csyn_in'])} -> {f(N['lane_csyn_ours'])} % (no shadow {f(N['lane_csyn_clean'])}).",
         f"Main (lighter) test set: phantoms {f(N['y_in_test_phantom_per100'], 2)} shadowed vs {f(N['y_ours_test_phantom_per100'], 2)} Ours, i.e. no gain there (backup).",
-        "All under synthetic shadows with exact maps; on real roads the shadow map is the limit (slide 18)."])
+        "All under synthetic shadows with exact maps; on real roads the shadow map is the limit (slide 19)."])
     title(s, "The phantom is gone.")
     pw = (CW - 0.15) / 2
     phh = pw * 9 / 16
@@ -864,6 +876,27 @@ def build(N):
 
     s = d.slide("Backup slides for questions.")
     text(s, MX, 2.9, 8, 1.2, "Backup", 54, INK, True)
+
+    # metrics (moved to backup) ------------------------------------------------------------ metrics
+    s = d.slide([
+        f"Image quality on {c['test']} synthetic test images against the known shadow-free image; inside = mask ≥ 0.5, outside = the rest. "
+        "PSNR in dB (higher is better; +3 dB ≈ half the squared error), SSIM 0-1, RMSE on 0-255.",
+        "YOLOP (End-to-end weights) on the processed images: drivable-area mIoU = mean IoU of the two classes (drivable / not) "
+        "against the BDD100K label; vehicle mAP@0.5 over car, bus, truck, train.",
+        "Missed in shadow: real vehicles with > 50% of their box inside the shadow and no detection at IoU 0.5. "
+        "Phantom: detection (confidence ≥ 0.25) with > 50% of its box in shadow and IoU < 0.3 with every real vehicle, per 100 images.",
+        "Lane F1: UFLDv2 (ResNet-34, CULane weights), CULane protocol: lanes drawn 30 px wide, a match needs IoU ≥ 0.5."])
+    btitle(s, "What we measure")
+    body = [(GROUP, "Image quality (288 synthetic test images, known shadow-free truth)"),
+            ["PSNR · SSIM · RMSE", "pixel error and structure", "inside the shadow (mask ≥ 0.5), outside, and whole image"],
+            (GROUP, "Driving model: YOLOP"),
+            ["Drivable mIoU", "road found", "IoU of drivable / not-drivable vs the BDD100K label, averaged"],
+            ["Vehicle mAP@0.5", "cars found", "average precision, a match needs IoU ≥ 0.5"],
+            ["Missed in shadow", "cars lost", "real car > 50% in shadow, not detected"],
+            ["Phantoms / 100 images", "fake obstacles", "box > 50% in shadow, IoU < 0.3 with every real car"],
+            (GROUP, "Lane detector: UFLDv2"),
+            ["Lane F1", "lanes found", "CULane protocol: 30-px-wide lanes, a match needs IoU ≥ 0.5"]]
+    table(s, MX, 1.45, [3.0, 2.85, 5.88], ["Metric", "Question", "How it is computed"], body, 16, 0.47, align=["l", "l", "l"])
 
     # full image quality
     full = [("B0  No removal", "B0"), ("B1  Classical relighting", "B1"), ("B2  Fourier swap", "B2"), ("B3  ShadowFormer", "B3"),
@@ -1043,6 +1076,26 @@ def _example_slide(s, path):
     pic(s, path, MX, 1.72, w)
 
 
+HAND_EDITS = ("7e61bbd", (8, 9))   # commit holding the hand-edited architecture slides (9-10): notes and picture positions
+
+
+def keep_hand_edits(prs):
+    """Copy the speaker notes and shape geometry of the hand-edited slides from the committed deck, so that
+    regenerating the deck does not undo them."""
+    import copy
+    import io
+    rev, idx = HAND_EDITS
+    blob = subprocess.run(["git", "-C", ROOT, "show", f"{rev}:results/slides/OSR_story.pptx"], capture_output=True, check=True).stdout
+    src = Presentation(io.BytesIO(blob))
+    for i in idx:
+        a, b = src.slides[i], prs.slides[i]
+        assert [x.name for x in a.shapes] == [y.name for y in b.shapes], f"slide {i + 1} layout changed"
+        for x, y in zip(a.shapes, b.shapes):
+            y.left, y.top, y.width, y.height = x.left, x.top, x.width, x.height
+        ta, tb = a.notes_slide.notes_text_frame._txBody, b.notes_slide.notes_text_frame._txBody
+        tb.getparent().replace(tb, copy.deepcopy(ta))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no_pdf", action="store_true")
@@ -1050,6 +1103,7 @@ def main():
     a = ap.parse_args()
     N = numbers()
     d = build(N)
+    keep_hand_edits(d.prs)
     os.makedirs(OUT, exist_ok=True)
     out = os.path.join(OUT, "OSR_story.pptx")
     d.prs.save(out)
