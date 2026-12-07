@@ -22,3 +22,8 @@ wandb/
 !results/demo/poster.png
 !results/figures/final/*.png
 !results/figures/final/*.jpg
+
+# README media
+!assets/
+!assets/*.png
+!assets/*.gif

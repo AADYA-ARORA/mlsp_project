@@ -1,4 +1,4 @@
-"""Regenerate the README RESULTS tables from results/*.csv (never type numbers by hand).
+"""Regenerate the results tables in docs/DETAILS.md from results/*.csv (never type numbers by hand).
 
 Each table replaces the text between its "### <title>" heading and the next "###"/"---".
 Usage: python scripts/make_tables.py
@@ -8,7 +8,7 @@ import os
 import re
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-README = os.path.join(ROOT, "README.md")
+README = os.path.join(ROOT, "docs", "DETAILS.md")  # detailed results live here; the front-page README is hand-written
 
 
 def read(name):
