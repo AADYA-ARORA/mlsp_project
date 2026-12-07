@@ -303,10 +303,64 @@ def bench_table():
     return "\n".join(out)
 
 
+MIX_SETUPS = [("raw", "Raw camera frames (no removal)", "–", "–"),
+              ("robust_silt", "Old Ours-real: mask-robust model", "SILT, whole frame", "–"),
+              ("robust_road6", "Old demo: mask-robust model", "road-only, road + 6 px", "–"),
+              ("robust_road25", "Mask-robust model", "road-only v2", "–"),
+              ("ours_road25", "**Ours** (final, A2 50k)", "road-only v2", "–"),
+              ("mix_road25", "Ours-mix (not kept, see above)", "road-only v2", "")]
+
+
+def mix_table():
+    """Ours-mix (fine-tuned on synthetic + ISTD+/SRD) and the road-only map v2 on real roads: results/mix_val.csv,
+    results/train_runs.csv, results/culane_mix.csv, results/culane_mask_coverage.csv."""
+    cul, val, runs, cov = read("culane_mix.csv"), read("mix_val.csv"), read("train_runs.csv"), read("culane_mask_coverage.csv")
+    if not cul:
+        return "_pending_"
+    out = ["Validation (choose / keep): PSNR inside the shadow (dB), mean ± std over 3 seeds.", "",
+           "| Model | BDD synthetic val | ISTD+ val (held-out scenes) |", "|---|---|---|"]
+    bdd = lambda pre: _agg([r for r in runs if r["name"].startswith(pre)], lambda r: 0, ["val_psnr_in"]).get(0, {}).get("val_psnr_in")
+    ist = lambda m: _agg([r for r in val if r["method"] == m and r["protocol"] == "full"], lambda r: 0, ["psnr_in"]).get(0, {}).get("psnr_in")
+    out.append(f"| Input (no removal) | – | {_fmt(ist('input'))} |")
+    b0, b1 = bdd("R2v12c_A2_50k_"), bdd("Mix_A2_12k_")
+    out.append(f"| **Ours** (A2 50k) | {_fmt(b0)} | {_fmt(ist('ours'))} |")
+    out.append(f"| Ours-mix (+12k iterations on synthetic + ISTD+/SRD) | {_fmt(b1)} | {_fmt(ist('ours_mix'))} |")
+    if b0 and b1:
+        d = b1[0] - b0[0]
+        out += ["", f"Ours-mix changes BDD val by {d:+.2f} dB. Rule set before training: keep it only if BDD val drops by less than "
+                f"1 dB, so Ours-mix is **{'kept' if d > -1 else 'not kept'}**. It is still evaluated on real roads below."]
+    out += ["", "Real roads (CULane, UFLDv2 lane F1 %, higher is better):", "",
+            "| Model | Shadow map | Seeds | shadow_300 | Δ vs raw | normal_300 | Δ vs raw |", "|---|---|---|---|---|---|---|"]
+    def f1(prefix, split):
+        rs = [r for r in cul if (r["method"] == prefix or r["method"].startswith(prefix + "_s")) and r["split"] == split]
+        return _agg(rs, lambda r: 0, ["f1"]).get(0, {}).get("f1")
+    raw = {sp: f1("raw", sp) for sp in ("shadow_300", "normal_300")}
+    for key, name, mask, _ in MIX_SETUPS:
+        a, b = f1(key, "shadow_300"), f1(key, "normal_300")
+        if not a and not b:
+            continue
+        dd = lambda x, sp: f"{100 * (x[0] - raw[sp][0]):+.2f}" if x and key != "raw" else ""
+        out.append(f"| {name} | {mask} | {a[2] if a else '–'} | {_fmt(a, 100)} | {dd(a, 'shadow_300')} | {_fmt(b, 100)} | {dd(b, 'normal_300')} |")
+    if cov:
+        c = {r["split"]: r for r in cov}
+        sh = c.get("shadow_300")
+        if sh:
+            out += ["", f"Road-only map v2 (scripts/road_masks.py): SILT x YOLOP drivable area grown 25 px (was 6 px), minus vehicles and the "
+                    f"hood, only shadow components > 0.5% of the image. On shadow_300 it keeps {100 * float(sh['coverage_new']):.0f}% of the "
+                    f"SILT shadow pixels on the road (old map: {100 * float(sh['coverage_old']):.0f}%, same road area)."]
+    dev = [r for r in cul if r["split"] == "shadow_dev"]
+    if dev:
+        out += ["", "Choosing the demo's real-frame model (CULane shadow_dev, 630 frames outside the test lists, lane F1 %): " +
+                ", ".join(f"{r['method'][4:]} {100 * float(r['f1']):.2f}" for r in sorted(dev, key=lambda r: r["method"])) +
+                (f"; raw {100 * float(next(r['f1'] for r in read('culane_f1.csv') if r['method'] == 'raw' and r['split'] == 'shadow_dev')):.2f}."
+                 if read("culane_f1.csv") else ".")]
+    return "\n".join(out)
+
+
 TABLES = {"Final models (round 2)": final_table, "Model selection (validation)": selection_table,
           "Image quality: synthetic test (round 1, progress-report setting)": image_table, "YOLOP: synthetic test and hard test": yolop_table,
           "CULane lane F1": culane_table, "Ablations and robustness": ablation_table, "Runtime": runtime_table,
-          "Public shadow-removal benchmarks (extra)": bench_table}
+          "Public shadow-removal benchmarks (extra)": bench_table, "Real roads: Ours-mix and the road-only map v2 (extra)": mix_table}
 
 
 def main():

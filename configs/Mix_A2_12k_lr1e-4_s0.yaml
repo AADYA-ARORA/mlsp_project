@@ -1,0 +1,12 @@
+name: Mix_A2_12k_lr1e-4_s0
+variant: A2
+lr: 1.0e-4
+seed: 0
+iters: 12000
+val_every: 2000
+data: v1+v2
+clip: 1.0
+warmup: 500
+init: R2v12c_A2_50k_lr4e-4_s0
+mix: [istd_plus:trainsub, srd:train]
+mix_frac: 0.5

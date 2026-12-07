@@ -9,6 +9,9 @@ p_est, p_deg), joint (JointNet: predicts its own mask; mask loss weight mask_w, 
 rendered mask; for the first 30% of training some samples still get the true mask, decaying from 50%
 to 0), widths / blocks (larger models), clip (grad-norm clipping, 0 = off), warmup (linear lr warm-up
 iterations before the cosine decay, 0 = off), out_mode (add | gain: multiplicative gain in linear RGB).
+Ours-mix: init (a run whose last.pt weights start the training; optimizer and schedule start fresh),
+mix (benchmark training sets as 'dataset:split', pooled; osr/bench.py MixBank), mix_frac (share of each batch
+taken from them; the rest are our synthetic crops from `data`).
 At the end: final val metrics -> results/<name>.json and a row in results/train_runs.csv.
 """
 import csv
@@ -24,7 +27,7 @@ import torch
 import yaml
 
 from eval.image_metrics import all_metrics
-from osr.bench import BenchBank
+from osr.bench import BenchBank, MixBank
 from osr.data import CropBank, full_split
 from osr.losses import osr_loss
 from osr.maskaug import augment
@@ -33,7 +36,8 @@ from osr.model import build_cfg, n_params
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DEFAULTS = dict(win=32, overlap=False, iters=4800, batch=8, weight_decay=1e-4, train_types=None, val_types=None, ckpt_every=500,
                 val_every=0, data="v1", mask_aug=False, p_est=0.2, p_deg=0.6, joint=False, mask_w=0.1,
-                widths=None, blocks=None, clip=0.0, warmup=0, out_mode="add", bench=None, bench_scale=1)
+                widths=None, blocks=None, clip=0.0, warmup=0, out_mode="add", bench=None, bench_scale=1,
+                init=None, mix=None, mix_frac=0.5)
 RUN_FIELDS = ["name", "variant", "win", "lr", "seed", "iters", "train_types", "params", "val_n",
               "val_psnr_in", "val_psnr_all", "val_ssim_in", "val_rmse_in", "minutes"]
 
@@ -115,12 +119,18 @@ def main():
         step, t_spent, curve = ck["step"], ck.get("t_spent", 0.0), ck.get("curve", [])
         gen.set_state(ck["gen"].cpu()); torch.set_rng_state(ck["torch_rng"].cpu()); torch.cuda.set_rng_state(ck["cuda_rng"].cpu())
         print(f"resumed at step {step}")
+    elif cfg["init"]:
+        ck = torch.load(os.path.join(ROOT, "runs", cfg["init"], "last.pt"), map_location=device, weights_only=False)
+        net.load_state_dict(ck["model"])
+        print("initialised from", cfg["init"], "step", ck["step"])
     print(f"{cfg['name']}: {cfg['variant']} params {n_params(net)} cfg {cfg}", flush=True)
 
     if cfg["bench"]:  # public benchmark (osr/bench.py); no val set, the recipe is fixed from our own val
         bank = BenchBank(device, cfg["bench"], scale=cfg["bench_scale"])
     else:
         bank = CropBank(device, cfg["train_types"], cfg["data"], est=bool(cfg["mask_aug"]))
+        if cfg["mix"]:
+            bank = MixBank(bank, BenchBank(device, cfg["mix"]), cfg["mix_frac"])
     print("train crops", bank.n, flush=True)
     t0 = time.time()
     val_items = None

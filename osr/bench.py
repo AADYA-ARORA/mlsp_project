@@ -77,10 +77,12 @@ class BenchBank:
     """Training images for one benchmark, kept in CPU memory as uint8 (shadow RGB, mask, clean RGB);
     each batch takes random 192x192 crops (random flip), like CropBank does for our data."""
 
-    def __init__(self, device, ds, crop=192, scale=1):
+    def __init__(self, device, ds, crop=192, scale=1, split="train"):
+        """ds: one dataset, or several 'name:split' entries pooled into one bank (Ours-mix)."""
         self.device, self.crop = device, crop
         self.imgs = []
-        for r in records(ds, "train"):
+        sources = [(d.split(":") + [split])[:2] for d in ds] if isinstance(ds, (list, tuple)) else [(ds, split)]
+        for r in [r for d, sp in sources for r in records(d, sp)]:
             _, s, m, c = load_item(r, scale)
             a = np.concatenate([s, m[..., None], c], 2)
             a = (a * 255 + 0.5).astype(np.uint8)
@@ -102,3 +104,18 @@ class BenchBank:
         flip = (torch.rand(bs, generator=gen) < 0.5).to(self.device)
         x[flip] = x[flip].flip(-1)
         return x[:, :3], x[:, 3:4], x[:, 4:7], None
+
+
+class MixBank:
+    """Ours-mix: each batch is a fraction `frac` of real benchmark crops (BenchBank, pooled datasets) and
+    the rest of our synthetic road crops (osr/data.py CropBank)."""
+
+    def __init__(self, synth, real, frac=0.5):
+        self.synth, self.real, self.frac = synth, real, frac
+        self.n = synth.n + real.n
+
+    def batch(self, gen, bs):
+        k = int(round(bs * self.frac))
+        a = self.synth.batch(gen, bs - k)
+        b = self.real.batch(gen, k)
+        return tuple(torch.cat([u, v]) for u, v in zip(a[:3], b[:3])) + (None,)

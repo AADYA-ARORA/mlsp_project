@@ -12,6 +12,8 @@ Two protocols, both reported:
         the shadow-removal literature) on all / shadow / non-shadow pixels.
 Region masks: the dataset mask (ISTD+) or the difference-derived mask (SRD, WSRD+; osr/bench.py).
 Rows are keyed (method, seed, ds, protocol, mask): re-running replaces, never duplicates.
+Ours-mix validation: --split val --csv results/mix_val.csv (ISTD+ scenes held out of training, scripts/mix_prep.py);
+the row's ds is then '<ds>_val'.
 """
 import argparse
 import csv
@@ -66,7 +68,7 @@ def score(item):
     return metrics_full(y, c, m), metrics_256(y, c, m)
 
 
-def upsert(rows):
+def upsert(rows, CSV=CSV):
     old = list(csv.DictReader(open(CSV))) if os.path.exists(CSV) else []
     keys = {tuple(str(r[k]) for k in KEY) for r in rows}
     old = [r for r in old if tuple(r[k] for k in KEY) not in keys]
@@ -111,10 +113,12 @@ def main():
     ap.add_argument("--save_dir", default="", help="also save predictions as PNG (for figures)")
     ap.add_argument("--limit", type=int, default=0, help="smoke test: first N images")
     ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--split", default="test")
+    ap.add_argument("--csv", default=CSV)
     a = ap.parse_args()
 
     net = load_net(a.run) if a.method.startswith("ours") else None
-    recs = records(a.ds, "test")[: a.limit or None]
+    recs = records(a.ds, a.split)[: a.limit or None]
     def items():
         for r in recs:
             stem, s, m, c = load_item(r)
@@ -137,13 +141,13 @@ def main():
     mask = recs[0].get("mask_src", "dataset")
     rows = []
     for proto, ms in (("full", full), ("256", p256)):
-        row = dict(method=a.method, seed=a.seed, ds=a.ds, protocol=proto, mask=mask, n=len(ms), run=a.run)
+        row = dict(method=a.method, seed=a.seed, ds=a.ds if a.split == "test" else f"{a.ds}_{a.split}", protocol=proto, mask=mask, n=len(ms), run=a.run)
         for k in ms[0]:
             row[k] = round(float(np.nanmean([x[k] for x in ms])), 4)
         rows.append(row)
         print(row)
     if not a.limit:
-        upsert(rows)
+        upsert(rows, a.csv)
 
 
 if __name__ == "__main__":

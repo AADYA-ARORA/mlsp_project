@@ -423,6 +423,32 @@ Batch 1, median over timed frames after warm-up (scripts/runtime.py). The GPU is
 
 Extra experiment, run after the results freeze. Ours is trained on each benchmark's training set with the final recipe (A2, 50k iterations, lr 4e-4, no tuning on these datasets) and tested on its test set. PSNR / SSIM / LAB error at 256x256 (the usual protocol); LAB error = mean absolute error in LAB over the region. Ours needs a shadow mask: ISTD+ provides one; for SRD it is derived from the shadow / shadow-free pair (osr/bench.py; IoU 0.90 against the real masks on ISTD+), so it is close to an oracle mask. StableShadowRemoval uses no mask; its numbers are copied from its README (results/bench_published.csv) and their exact protocol may differ. INS and WSRD+ could not be downloaded.
 
+### Real roads: Ours-mix and the road-only map v2 (extra)
+Validation (choose / keep): PSNR inside the shadow (dB), mean ± std over 3 seeds.
+
+| Model | BDD synthetic val | ISTD+ val (held-out scenes) |
+|---|---|---|
+| Input (no removal) | – | 12.77 |
+| **Ours** (A2 50k) | 42.34 ± 0.12 | 19.39 ± 0.47 |
+| Ours-mix (+12k iterations on synthetic + ISTD+/SRD) | 40.49 ± 0.21 | 24.16 ± 0.22 |
+
+Ours-mix changes BDD val by -1.85 dB. Rule set before training: keep it only if BDD val drops by less than 1 dB, so Ours-mix is **not kept**. It is still evaluated on real roads below.
+
+Real roads (CULane, UFLDv2 lane F1 %, higher is better):
+
+| Model | Shadow map | Seeds | shadow_300 | Δ vs raw | normal_300 | Δ vs raw |
+|---|---|---|---|---|---|---|
+| Raw camera frames (no removal) | – | 1 | 72.94 |  | 92.61 |  |
+| Old Ours-real: mask-robust model | SILT, whole frame | 1 | 70.68 | -2.26 | 92.96 | +0.34 |
+| Old demo: mask-robust model | road-only, road + 6 px | 1 | 70.78 | -2.16 | 92.91 | +0.30 |
+| Mask-robust model | road-only v2 | 1 | 70.86 | -2.08 | 92.71 | +0.10 |
+| **Ours** (final, A2 50k) | road-only v2 | 1 | 73.18 | +0.24 | 92.51 | -0.10 |
+| Ours-mix (not kept, see above) | road-only v2 | 3 | 72.19 ± 0.52 | -0.75 | 92.41 ± 0.00 | -0.20 |
+
+Road-only map v2 (scripts/road_masks.py): SILT x YOLOP drivable area grown 25 px (was 6 px), minus vehicles and the hood, only shadow components > 0.5% of the image. On shadow_300 it keeps 81% of the SILT shadow pixels on the road (old map: 64%, same road area).
+
+Choosing the demo's real-frame model (CULane shadow_dev, 630 frames outside the test lists, lane F1 %): ours_road25_s0 75.76, robust_road25 76.02; raw 76.09.
+
 ---
 
 ## How to run
@@ -547,6 +573,19 @@ $PY scripts/make_story_deck.py --png runs/story_preview/deck   # results/slides/
 ```
 StableShadowRemoval (B4) on our test sets needs its pretrained checkpoint and a separate environment (`baselines/ssr.py`):
 `CUDA_VISIBLE_DEVICES=<gpu> bash scripts/eval_ssr.sh B4istd <checkpoint dir> [culane]`
+
+Real roads (extra): Ours-mix, road-only map v2, CULane re-evaluation, demo frames:
+```
+$PY scripts/mix_prep.py                                         # ISTD+ val split: training scenes with id % 10 == 0 held out
+for s in 0 1 2; do CUDA_VISIBLE_DEVICES=<gpu> bash scripts/train.sh configs/Mix_A2_12k_lr1e-4_s$s.yaml
+  CUDA_VISIBLE_DEVICES=<gpu> $PY -m eval.run_bench --ds istd_plus --split val --csv results/mix_val.csv --method ours_mix --run Mix_A2_12k_lr1e-4_s$s --seed $s; done
+for l in shadow_300 normal_300 shadow_dev; do CUDA_VISIBLE_DEVICES=<gpu> $PY scripts/road_masks.py --v2 --list data/splits/culane_$l.txt; done
+CUDA_VISIBLE_DEVICES=<gpu> $PY scripts/culane_mix.py           # results/culane_mix.csv (all setups)
+DEV=1 CUDA_VISIBLE_DEVICES=<gpu> $PY scripts/culane_mix.py ours_road25_s0 robust_road25   # choose the demo's real-frame model
+$PY scripts/culane_mix.py coverage                              # results/culane_mask_coverage.csv
+$PY scripts/demo_pick_frames.py --tag robust_road25             # results/demo/real_frames.csv
+$PY scripts/make_tables.py
+```
 
 Story deck (figures, then slides):
 ```

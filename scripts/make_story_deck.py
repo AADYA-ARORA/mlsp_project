@@ -790,14 +790,22 @@ def build(N):
                                         f"{f(N['ms_ours'])} vs {f(N['ms_B3'])} ms per frame"], 16, GREY, spacing=2)
 
     # 20 ------------------------------------------------------------ demo
+    import csv as _csv
+    picks = list(_csv.DictReader(open(os.path.join(RES, "demo", "real_frames.csv"))))
+    gains = sorted(float(r["gain"]) for r in picks)
+    allg = sorted(float(r["gain"]) for r in _csv.DictReader(open(os.path.join(ROOT, "runs", "demo_pick", "frame_scores.csv"))))
+    cm = {(r["method"], r["split"]): float(r["f1"]) for r in _csv.DictReader(open(os.path.join(RES, "culane_mix.csv")))}
     s = d.slide([
         "Live demo, recorded from the running app (demo/app.py) on one GPU; about 45 s, file results/demo/osr_live_demo.mp4.",
-        "Real dash-cam frames (CULane), no synthetic shadows. Step 1: the SILT shadow detector marks every shadow (amber), including trees, cars and our own hood.",
-        "Step 2: keep only shadows on the drivable road (YOLOP), minus vehicles and the hood: this road-only map is what our model gets (blue).",
-        "Step 3: the mask-robust version of our model removes them; the slider wipes between camera and output. Times on screen are measured live.",
-        "Then the same pipeline on a video with lanes and boxes, removal switched off and on.",
-        "Honest note: these frames are best cases, picked so the removal is clearly visible (they close 42-99% of the brightness gap between shadowed and sunlit road; "
-        "the median real frame closes 27%). On real roads the map is estimated, so shadows are often only partly lifted (driving results slide).",
+        "Part 1, Cast a shadow: we paint a shadow on a test road (known map). YOLOP sees a phantom car in it (red); after our removal it is gone. "
+        "This patch was chosen as one where that happens; most phantoms in that search were not removed (YOLOP results slide).",
+        "Part 2, real dash-cam frames (CULane): step 1, the SILT detector marks every shadow (amber); step 2, keep only shadows on the road "
+        "(drivable area grown 25 px, minus vehicles and the hood, patches > 0.5% of the image), blue; step 3, the mask-robust model removes them. "
+        "The heatmap shows the brightness added on a fixed scale; the slider wipes between camera and output.",
+        f"Honest note: the frames were picked by a fixed rule (top 10 by brightness gain in solid road shadows, no drop in lane F1), so they are best cases: "
+        f"they gain +{gains[0]:.0f} to +{gains[-1]:.0f} brightness levels inside the map, the median frame +{allg[len(allg) // 2]:.0f}.",
+        f"On the 300 real shadow test frames, lane F1 with the new road map: our model {100 * cm[('ours_road25_s0', 'shadow_300')]:.2f}, "
+        f"mask-robust {100 * cm[('robust_road25', 'shadow_300')]:.2f}, raw {100 * cm[('raw', 'shadow_300')]:.2f} % (README, real roads table).",
         "If the video does not play: click it, or open the mp4 file."])
     title(s, "Live demo.")
     text(s, MX, 1.2, CW, 0.4, "Runs live on one GPU: demo/app.py", 16, GREY)

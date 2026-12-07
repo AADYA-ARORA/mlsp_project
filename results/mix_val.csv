@@ -1,0 +1,15 @@
+method,seed,ds,protocol,mask,n,psnr_all,psnr_in,psnr_out,ssim_all,ssim_in,ssim_out,lab_all,lab_in,lab_out,run
+input,,istd_plus_val,full,dataset,105,19.7193,12.7749,32.7041,0.8859,0.6675,0.937,10.7762,33.8185,3.25,
+input,,istd_plus_val,256,dataset,105,19.9239,,,0.9112,,,10.0597,33.6655,2.369,
+ours,0,istd_plus_val,full,dataset,105,25.2436,18.9713,32.7039,0.9133,0.7843,0.9375,7.1043,19.7895,3.251,R2v12c_A2_50k_lr4e-4_s0
+ours,0,istd_plus_val,256,dataset,105,26.062,,,0.9459,,,6.3227,19.3204,2.3446,R2v12c_A2_50k_lr4e-4_s0
+ours,1,istd_plus_val,full,dataset,105,25.4494,19.2951,32.6711,0.9145,0.789,0.9374,6.9629,19.1535,3.2535,R2v12c_A2_50k_lr4e-4_s1
+ours,1,istd_plus_val,256,dataset,105,26.3333,,,0.9475,,,6.1918,18.7142,2.3476,R2v12c_A2_50k_lr4e-4_s1
+ours,2,istd_plus_val,full,dataset,105,25.9468,19.9025,32.7104,0.9154,0.7926,0.9372,6.7084,18.5911,3.2535,R2v12c_A2_50k_lr4e-4_s2
+ours,2,istd_plus_val,256,dataset,105,26.9179,,,0.9484,,,5.9282,18.136,2.3458,R2v12c_A2_50k_lr4e-4_s2
+ours_mix,0,istd_plus_val,full,dataset,105,29.1747,24.2722,32.9242,0.9298,0.8551,0.9432,4.9721,9.9323,3.2195,Mix_A2_12k_lr1e-4_s0
+ours_mix,0,istd_plus_val,256,dataset,105,30.9993,,,0.9632,,,4.156,9.2208,2.3679,Mix_A2_12k_lr1e-4_s0
+ours_mix,1,istd_plus_val,full,dataset,105,29.2848,24.3052,33.1367,0.9298,0.8576,0.9431,4.7331,9.408,3.1946,Mix_A2_12k_lr1e-4_s1
+ours_mix,1,istd_plus_val,256,dataset,105,31.0836,,,0.9635,,,3.9131,8.7237,2.3328,Mix_A2_12k_lr1e-4_s1
+ours_mix,2,istd_plus_val,full,dataset,105,28.9021,23.9151,32.8487,0.9291,0.8558,0.9431,4.8496,9.6808,3.271,Mix_A2_12k_lr1e-4_s2
+ours_mix,2,istd_plus_val,256,dataset,105,30.6559,,,0.9626,,,4.0399,9.0031,2.419,Mix_A2_12k_lr1e-4_s2
