@@ -4,11 +4,10 @@ A Gradio app that runs our final models live on one GPU.
 
 | Tab | What it does |
 |---|---|
-| **Cast a shadow** | Pick one of 8 clean BDD100K test roads (or upload one). Paint a shadow with the brush, or place a preset tree / pole / vehicle shadow (click the shadowed image to move it, slider to scale) and choose the darkness *k* ∈ [0.15, 0.6]. The shadow is rendered with our Eq. 1 renderer, so its mask is known. **Remove shadow** runs Ours and shows YOLOP boxes before and after (phantoms in red with a ring, missed cars dashed amber), PSNR inside the shadow against the clean road, the model's time per frame, and the 32×32-window amplitude spectrum (shadowed / Ours / clean) wherever you click. |
-| **Drive** | Plays a real CULane shadow sequence: road-only SILT shadow map → mask-robust Ours → UFLDv2 lanes + YOLOP boxes, raw above and processed below, with a live FPS counter and a removal on/off switch. |
-| **Your photo** | Upload a road photo → road-only shadow map → Ours. |
+| **Real roads** | Pick one of 8 real dash-cam frames with shadows (CULane shadow category) or upload a road photo, then **Find and remove shadows**. The steps appear one by one: (1) every shadow the SILT detector finds (amber), (2) the road-only shadow map we give our model: the detector's map kept only on YOLOP's drivable area, minus vehicles and the car's hood (blue), (3) our model's output. A before/after slider wipes between the camera frame and our output. The cards show how much of the frame each map covers and the time per step. |
+| **Drive** | A real CULane shadow clip through the same pipeline, then UFLDv2 lanes and YOLOP boxes, raw above and processed below, with a live FPS counter and a removal on/off switch. |
 
-Models: Ours = `runs/R2v12c_A2_50k_lr4e-4_s0/last.pt` (synthetic shadows, known mask); mask-robust Ours = `runs/R2augv12c_A2_50k_lr4e-4_s0/last.pt` (real roads, estimated mask). Phantoms and missed cars follow the definitions in `eval/det_metrics.py`; the reference boxes are YOLOP's detections on the clean road.
+Model: the mask-robust version of ours, `runs/R2augv12c_A2_50k_lr4e-4_s0/last.pt` (trained with imperfect shadow maps, since real roads have no exact map). The 8 frames were picked by eye from CULane shadow-test frames whose road-only map covers 4–30% of the frame (one per video), as the ones with clearly visible shadow edges on a lit road; see `demo/core.py`. On real roads the shadow map is estimated, so the shadow is often only partly lifted.
 
 ## Run
 
@@ -37,4 +36,4 @@ PLAYWRIGHT_BROWSERS_PATH=/mnt/store/aarora24/mlsp_shadow/ms-playwright \
   /mnt/store/aarora24/mlsp_shadow/venv_demo/bin/python scripts/record_live_demo.py
 ```
 
-The painted patch in the video was chosen as one where YOLOP sees a phantom car inside the shadow and none after removal. Most phantoms we tried were *not* removed (see the YOLOP results in the README), so the video shows a case where it works, not a typical one. A take is kept only if the app itself reports one phantom after casting and none after removal.
+The video shows the first two gallery frames step by step, the before/after slider, and the Drive tab with removal switched off and on. Times in the video are measured live on a shared server.

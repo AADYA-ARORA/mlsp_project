@@ -791,13 +791,12 @@ def build(N):
 
     # 20 ------------------------------------------------------------ demo
     s = d.slide([
-        "Live demo, recorded from the running app (demo/app.py) on one GPU; about 50 s, file results/demo/osr_live_demo.mp4.",
-        "Cast a shadow: we paint a shadow on a clean test road; it is rendered with the same model as our data, so its map is known. "
-        "YOLOP now reports a car inside the shadow (red).",
-        "Remove: our model runs; the phantom is gone, and the cards show PSNR inside the shadow against the clean road and the time per frame, both measured live.",
-        "Click a window: the 32×32 amplitude spectrum of shadowed, ours and clean; ours matches clean.",
-        "Drive: a real CULane sequence with a road-only shadow map, lanes and boxes, removal switched off and on.",
-        "Honest note: this painted patch was picked because its phantom goes away; in our search over painted patches most phantoms stayed, so it is a best case, not a typical one.",
+        "Live demo, recorded from the running app (demo/app.py) on one GPU; about 45 s, file results/demo/osr_live_demo.mp4.",
+        "Real dash-cam frames (CULane), no synthetic shadows. Step 1: the SILT shadow detector marks every shadow (amber), including trees, cars and our own hood.",
+        "Step 2: keep only shadows on the drivable road (YOLOP), minus vehicles and the hood: this road-only map is what our model gets (blue).",
+        "Step 3: the mask-robust version of our model removes them; the slider wipes between camera and output. Times on screen are measured live.",
+        "Then the same pipeline on a video with lanes and boxes, removal switched off and on.",
+        "Honest note: frames picked by eye for visible shadow edges; on real roads the map is estimated, so shadows are often only partly lifted (driving results slide).",
         "If the video does not play: click it, or open the mp4 file."])
     title(s, "Live demo.")
     text(s, MX, 1.2, CW, 0.4, "Runs live on one GPU: demo/app.py", 16, GREY)
