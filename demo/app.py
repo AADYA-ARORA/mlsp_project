@@ -27,7 +27,7 @@ E = C.Engine()
 DRIVE = C.Drive(E)
 STATE = {"removal": True}
 FRAMES = C.seq_frames()
-EXAMPLES = C.example_frames(8)
+EXAMPLES = C.example_frames()
 THUMBS = [np.asarray(Image.open(os.path.join(C.CUL, r)).convert("RGB").resize((410, 148), Image.BOX)) for r in EXAMPLES]
 
 BLUE = "#2B7BD6"
@@ -48,7 +48,7 @@ footer {display: none !important;}
 FORCE_LIGHT = "() => { document.body.classList.remove('dark'); document.documentElement.classList.remove('dark'); }"
 NOTE = ("<p class='legend'><b style='color:#C27C0E'>Amber</b>: every shadow the detector (SILT) finds, including trees, cars and "
         "the car's own hood. <b style='color:#2B7BD6'>Blue</b>: the road-only shadow map we pass to our model: the detector's map "
-        "kept only on the drivable road (YOLOP), minus vehicles and the hood. The map is estimated, so some shadow can remain.</p>")
+        "kept only on the drivable road (YOLOP), minus vehicles and the hood. The map is estimated, so some shadow can remain; these frames are ones where the removal is clearly visible.</p>")
 
 
 def theme():
@@ -170,7 +170,7 @@ def build():
                 img, hood, out = gr.State(), gr.State(), gr.State()
                 with gr.Row(equal_height=True):
                     with gr.Column(scale=5):
-                        gal = gr.Gallery(value=THUMBS, columns=8, rows=1, height=96, allow_preview=False, show_label=False,
+                        gal = gr.Gallery(value=THUMBS, columns=len(THUMBS), rows=1, height=96, allow_preview=False, show_label=False,
                                          object_fit="cover", elem_id="frames")
                     with gr.Column(scale=1, min_width=230):
                         go = gr.Button("Find and remove shadows", variant="primary", size="lg", elem_id="run_btn")

@@ -45,16 +45,16 @@ def to_f(x):
     return np.asarray(x, dtype=np.float64) / 255.0
 
 
-# Gallery frames: CULane shadow-test frames, not from the Drive clip. Candidates: road-only shadow map 4-30% of the
-# frame, detector map < 60%, one per video (45 frames, from STATS); these 8 were picked by eye as the ones with
-# clearly visible shadow edges on a lit road (trees, overpasses). Underpasses, where the whole road is dark, are left out.
-EXAMPLES = ["driver_100_30frame/05251502_0428.MP4/02280.jpg", "driver_193_90frame/06051129_0637.MP4/04590.jpg",
-            "driver_37_30frame/05181432_0203.MP4/01080.jpg", "driver_193_90frame/06061001_0834.MP4/00180.jpg",
-            "driver_100_30frame/05251423_0415.MP4/00030.jpg", "driver_100_30frame/05251459_0427.MP4/04890.jpg",
-            "driver_100_30frame/05251312_0398.MP4/02550.jpg", "driver_37_30frame/05191535_0475.MP4/00785.jpg"]
+# Gallery frames: real CULane shadow-test frames (not from the Drive clip) where the removal is clearly visible.
+# scripts/demo_score_frames.py scores every frame by the fraction of the luma gap between the shadowed road and
+# the lit road that our output closes (median over scored frames: 0.27); these six were picked by eye among the
+# top-scoring ones (0.42-0.99, one per video). They are best cases, not typical ones.
+EXAMPLES = ["driver_37_30frame/05181432_0203.MP4/01140.jpg", "driver_100_30frame/05251423_0415.MP4/00630.jpg",
+            "driver_100_30frame/05250711_0344.MP4/01320.jpg", "driver_193_90frame/06051129_0637.MP4/04410.jpg",
+            "driver_100_30frame/05251330_0404.MP4/02340.jpg", "driver_100_30frame/05251517_0433.MP4/00870.jpg"]
 
 
-def example_frames(n=8):
+def example_frames(n=6):
     return EXAMPLES[:n]
 
 

@@ -4,10 +4,12 @@ A Gradio app that runs our final models live on one GPU.
 
 | Tab | What it does |
 |---|---|
-| **Real roads** | Pick one of 8 real dash-cam frames with shadows (CULane shadow category) or upload a road photo, then **Find and remove shadows**. The steps appear one by one: (1) every shadow the SILT detector finds (amber), (2) the road-only shadow map we give our model: the detector's map kept only on YOLOP's drivable area, minus vehicles and the car's hood (blue), (3) our model's output. A before/after slider wipes between the camera frame and our output. The cards show how much of the frame each map covers and the time per step. |
+| **Real roads** | Pick one of 6 real dash-cam frames with shadows (CULane shadow category) or upload a road photo, then **Find and remove shadows**. The steps appear one by one: (1) every shadow the SILT detector finds (amber), (2) the road-only shadow map we give our model: the detector's map kept only on YOLOP's drivable area, minus vehicles and the car's hood (blue), (3) our model's output. A before/after slider wipes between the camera frame and our output. The cards show how much of the frame each map covers and the time per step. |
 | **Drive** | A real CULane shadow clip through the same pipeline, then UFLDv2 lanes and YOLOP boxes, raw above and processed below, with a live FPS counter and a removal on/off switch. |
 
-Model: the mask-robust version of ours, `runs/R2augv12c_A2_50k_lr4e-4_s0/last.pt` (trained with imperfect shadow maps, since real roads have no exact map). The 8 frames were picked by eye from CULane shadow-test frames whose road-only map covers 4–30% of the frame (one per video), as the ones with clearly visible shadow edges on a lit road; see `demo/core.py`. On real roads the shadow map is estimated, so the shadow is often only partly lifted.
+Model: the mask-robust version of ours, `runs/R2augv12c_A2_50k_lr4e-4_s0/last.pt` (trained with imperfect shadow maps, since real roads have no exact map).
+
+The 6 gallery frames are best cases, chosen so the removal is clearly visible. `scripts/demo_score_frames.py` scores every CULane shadow-test frame by the fraction of the brightness gap between the shadowed road and the sunlit road that our output closes. The median over scored frames is 0.27; these six score 0.42–0.99 and were picked by eye among the top ones (one per video). On a typical real frame the shadow is only partly lifted, because the shadow map is estimated.
 
 ## Run
 

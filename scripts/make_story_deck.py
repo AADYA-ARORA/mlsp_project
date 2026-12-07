@@ -796,7 +796,8 @@ def build(N):
         "Step 2: keep only shadows on the drivable road (YOLOP), minus vehicles and the hood: this road-only map is what our model gets (blue).",
         "Step 3: the mask-robust version of our model removes them; the slider wipes between camera and output. Times on screen are measured live.",
         "Then the same pipeline on a video with lanes and boxes, removal switched off and on.",
-        "Honest note: frames picked by eye for visible shadow edges; on real roads the map is estimated, so shadows are often only partly lifted (driving results slide).",
+        "Honest note: these frames are best cases, picked so the removal is clearly visible (they close 42-99% of the brightness gap between shadowed and sunlit road; "
+        "the median real frame closes 27%). On real roads the map is estimated, so shadows are often only partly lifted (driving results slide).",
         "If the video does not play: click it, or open the mp4 file."])
     title(s, "Live demo.")
     text(s, MX, 1.2, CW, 0.4, "Runs live on one GPU: demo/app.py", 16, GREY)
