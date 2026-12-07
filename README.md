@@ -80,8 +80,8 @@ Given the clean image, an oracle corrects only the amplitude or only the phase o
 <sub>Synthetic test set, 288 images, mean ± std over 3 seeds. Dark shadows: the same images with k ∈ [0.15, 0.4]. Runtime on an RTX A5000, batch 1, 640×360. All tables: <a href="docs/DETAILS.md#results">docs/DETAILS.md</a>.</sub>
 
 <p align="center">
-<img src="results/figures/final/grid_zoom.png" width="90%" alt="Input, shadow map, ours, ground truth">
-<br><sub>Input · shadow map · <b>Ours</b> · ground truth, with zoomed crops of the shadow region below each row.</sub>
+<img src="results/figures/final/grid_main.png" width="90%" alt="Input, shadow map, ours, ground truth">
+<br><sub>Input · shadow map · <b>Ours</b> · ground truth. The white box marks the shadow region.</sub>
 </p>
 
 <table>

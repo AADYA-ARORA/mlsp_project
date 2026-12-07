@@ -598,28 +598,29 @@ def build(N):
 
     # 13 ------------------------------------------------------------ visual results
     gz = f2["grid_zoom"]
-    gpath = os.path.join(FIG, "grid_zoom.png")
-    gh_ = 6.05
-    gw_ = gh_ * aspect(gpath)
+    gw_ = 6.05 * aspect(os.path.join(FIG, "grid_zoom.png"))  # same width as before; full-image rows only
+    gpath = os.path.join(FIG, "grid_main.png")
+    gh_ = gw_ / aspect(gpath)
     s = d.slide([
         "Three test images (vehicle, pole, tree shadow). Columns: input, the shadow map every method receives, our output, the true shadow-free image.",
-        "Under Input, Ours and Ground truth: the white-framed region enlarged.",
+        "The white box marks the shadow region.",
         "Selection rule (written before looking at other methods): shadow > 4% of the image, one connected region with > 70% of the mask, "
         "our PSNR above the test median; then one per shadow type by eye (selection.md).",
         f"Test-set average for Ours: {pm(P)} dB inside the shadow (3 seeds); input {f(N['psnr_B0'][0], 2)} dB."])
     heads = ["Input", "Shadow map", "Ours", "Ground truth"]
     cwid = gw_ * 960 / (4 * 960 + 3 * 22)
+    hy = max(0.55, (7.5 - (gh_ + 0.43)) / 2)   # centre the header row + grid vertically
+    gy = hy + 0.43
     for j, h in enumerate(heads):
-        text(s, MX + j * (cwid + gw_ * 22 / (4 * 960 + 3 * 22)), 0.55, cwid, 0.4, h, 18, BLUE if h == "Ours" else INK, True)
-    pic(s, gpath, MX, 0.98, gw_)
+        text(s, MX + j * (cwid + gw_ * 22 / (4 * 960 + 3 * 22)), hy, cwid, 0.4, h, 18, BLUE if h == "Ours" else INK, True)
+    pic(s, gpath, MX, gy, gw_)
     rx = MX + gw_ + 0.45
-    text(s, rx, 0.55, SW - MX - rx, 1.2, ["Ours ≈", "ground truth."], 32, INK, True)
-    row_h = gh_ / 3
+    text(s, rx, gy - 1.3, SW - MX - rx, 1.2, ["Ours ≈", "ground truth."], 32, INK, True)
     for i, g in enumerate(gz):
-        y = 0.98 + i * (row_h + 0.02) + row_h * 0.45
-        text(s, rx, y, SW - MX - rx, 0.6, [[(f(g["psnr_in_input"]), {"color": MUTED}), (" → ", {"color": MUTED, "size": 22}),
-                                            (f(g["psnr_in_ours"]), {"color": BLUE}), (" dB", {"size": 18, "color": GREY})]], 30, INK, True)
-        text(s, rx, y + 0.5, SW - MX - rx, 0.4, f"{g['type']} shadow · PSNR inside, input → Ours", 14, GREY)
+        c = gy + gh_ * (i * 576 + 270) / 1692   # centre of row i in grid_main.png (540-px rows, 36-px gaps)
+        text(s, rx, c - 0.5, SW - MX - rx, 0.6, [[(f(g["psnr_in_input"]), {"color": MUTED}), (" → ", {"color": MUTED, "size": 22}),
+                                                (f(g["psnr_in_ours"]), {"color": BLUE}), (" dB", {"size": 18, "color": GREY})]], 30, INK, True)
+        text(s, rx, c, SW - MX - rx, 0.4, f"{g['type']} shadow · PSNR inside, input → Ours", 14, GREY)
 
     # 14 ------------------------------------------------------------ main results
     items = [("B0  No removal", "B0", None, "B0"), ("B1  Classical relighting", "B1", None, "B1"), ("B2  Fourier swap", "B2", None, "B2"),
